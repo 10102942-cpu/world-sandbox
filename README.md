@@ -2,23 +2,35 @@
 
 A browser-based 2D physics sandbox for experimenting with destructible buildings, ships, aircraft, people and environmental simulations.
 
-## Current prototype (0.2.0)
+## Current prototype (0.3.0)
 
-- 2D side-view rendering with HTML Canvas.
-- Planck.js physics engine (Box2D-style rigid bodies, collision handling and forces).
-- City and ocean test scenes.
-- Modular buildings made from separate physical pieces.
-- Impact-based structural damage: sufficiently strong aircraft collisions can release nearby building pieces with physical impulses and rotation.
-- Basic building repair: restore building pieces to their original positions.
-- Select, drag and release dynamic objects to interact with the sandbox.
+### Core simulation
+- Planck.js rigid-body physics with gravity, collisions, friction and impulses.
+- HTML Canvas rendering with city and ocean scenes.
+- Select, drag and release dynamic objects; pan and zoom the camera.
+- Pause, reset and simulation-speed controls.
+
+### Maritime simulation
+- A dedicated ocean model layered over Planck.js.
+- Multi-point ship buoyancy, water drag, mild current forces and wind loading.
+- Procedural waves with adjustable height and speed, plus wakes and foam produced by moving ships.
+- Adjustable sea level/tide.
+- Calm, windy and storm weather presets; custom wind strength/direction and rain.
+- Storm lightning flashes and animated rain.
+- Four simplified floodable compartments per test ship. Opening a leak lets water enter faster at greater depth; accumulated water adds downward force and bubbles.
+- Pumping removes water, while hull repair seals leaks without magically removing the water already aboard.
+- Steel, wood, aluminium and composite presets change the density/friction of newly created ships.
+- Ocean floor, underwater vegetation/rocks and simple NPCs aboard the test vessel.
+- Maritime tools: select/move, open a water ingress, pump compartments, seal the hull and generate a wave.
+
+### City and destruction prototype
+- Modular building pieces and basic impact-based structural damage.
 - Test aircraft, ships, crates and simple walking NPCs.
-- Multi-point experimental ship buoyancy with basic roll response.
-- Refined Canvas scenery: layered sky, distant city silhouettes, building facades and windows, road markings, and animated water shading.
-- Pause, reset and simulation speed controls.
+- Basic building restoration.
 
 ## Run
 
-The project uses browser scripts and a CDN dependency. Open it through GitHub Pages or another web server. Opening `index.html` directly as a local file may block external scripts or modules.
+The project uses browser scripts and a CDN dependency. Open it through GitHub Pages or another web server. Opening `index.html` directly as a local file may block external scripts.
 
 ## Controls
 
@@ -26,22 +38,28 @@ The project uses browser scripts and a CDN dependency. Open it through GitHub Pa
 - Drag empty space to pan the camera.
 - Mouse wheel: zoom.
 - Click an object: select and inspect.
-- Toolbar: switch between city/ocean, add objects, repair buildings, pause and reset.
+- Switch to **Mar** to reveal the maritime tools and sea-condition controls.
+- Choose a sea tool, then click a ship or the water.
+- Use the weather, wave, tide, wind and rain controls to change the ocean.
+- Choose a hull material before adding a new ship.
 
 ## Technology
 
-- Planck.js 1.5.1 for 2D physics.
-- HTML Canvas for rendering.
-- JavaScript, HTML and CSS.
+- Planck.js 1.5.1 for 2D rigid-body physics.
+- Custom JavaScript ocean approximation for waves, buoyancy, water ingress, wind and weather.
+- HTML Canvas, JavaScript, HTML and CSS.
 
-## Roadmap
+## Important simulation limits
 
-1. Improve structural connections, breakage and debris behavior.
-2. Add ship compartments, flooding and more accurate buoyancy.
-3. Add material properties, cutting, heat and fire simulation.
-4. Expand NPC navigation, routines, evacuation and interactions.
-5. Add waves, rain, wind and other environmental events.
-6. Build a full editor for ships, buildings and custom objects.
-7. Add save/load support for worlds and creations.
+This is not a copy of Floating Sandbox's engine. Floating Sandbox uses a mass-spring-damper particle network, fluid and thermodynamic simulation, and a more extensive material model. WORLD SANDBOX currently uses rigid Planck.js bodies. Its ship compartments hold a simplified water-fill value; waves, buoyancy, drag and water pressure are approximations, not a full fluid solver. Hulls do not yet flex as a true particle mesh.
 
-This is an early prototype. Structural damage, buoyancy and NPC behavior are foundational experiments; advanced destruction, fluid simulation, detailed NPC routines and the full editor are not implemented yet.
+The full ShipBuilder workflow, detailed electrical and rope layers, material database, advanced structural tearing, realistic water-particle flow, corrosion/rot accumulation, seabed silt simulation and advanced NPC routines are not implemented yet.
+
+## Maritime roadmap
+
+1. Replace simplified compartments with connected, individually floodable hull sections.
+2. Add breakable structural links and flexible hull deformation.
+3. Improve water displacement, wave interaction and ship-to-seabed impacts.
+4. Add a proper ship editor with structural, rope, electrical and texture layers.
+5. Expand underwater life, ship systems and NPC reactions.
+6. Add save/load for ships and custom ocean scenes.
