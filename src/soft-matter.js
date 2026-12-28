@@ -110,12 +110,13 @@
 
     createFloatingMesh(x, y) {
       return this.createGrid({
-        x, y, cols: 10, rows: 3, spacing: 0.37, material: "wood",
+        x, y, cols: 11, rows: 4, spacing: 0.36, material: "wood",
         name: "Casco flexible", fill: "rgba(115,153,169,0.24)", buoyancy: true,
         mask: (row, col, rows, cols) => {
-          if (row === 1) return true;
-          const edge = col < 2 || col > cols - 3;
-          return !edge || row === 0 || row === rows - 1;
+          const center = (cols - 1) / 2;
+          if (row === 0) return Math.abs(col - center) <= center - 2;
+          if (row === 1) return Math.abs(col - center) <= center - 1;
+          return true;
         }
       });
     }
