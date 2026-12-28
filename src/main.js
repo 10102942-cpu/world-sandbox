@@ -160,7 +160,7 @@ function buildCity() {
   makeBuilding(7.2, 7, 6);
   makeBuilding(15.1, 4, 5);
   makeCrate(-3.5, 4.5);
-  if (landMapStyle === "city") addRandomCityBuildings(9);
+  if (landMapStyle === "city") addRandomCityBuildings(4);
   if (landMapStyle === "twins") addTwinTowersLandmark();
   if (particleWorld) particleWorld.seedSoil(-7.5, 0, 92, "sand");
   if (softMatter) softMatter.createSoilPatch(-11.2, 0.38, 7, 3);
@@ -170,8 +170,8 @@ function addRandomCityBuildings(count = 8) {
   let seed = cityRandomSeed >>> 0;
   const random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
   for (let i = 0; i < count; i++) {
-    const floors = 2 + Math.floor(random() * 6);
-    const columns = 3 + Math.floor(random() * 4);
+    const floors = 2 + Math.floor(random() * 3);
+    const columns = 3 + Math.floor(random() * 2);
     makeBuilding(-25 + i * 6.3 + random() * 1.8, floors, columns);
   }
 }
@@ -428,11 +428,24 @@ function drawBackground() {
   ctx.fillRect(0, 0, viewWidth, viewHeight * 0.55);
   if (activeWorld === "city") {
     const horizon = viewHeight * 0.68;
+    if (landMapStyle === "hills" || landMapStyle === "valley") {
+      ctx.fillStyle = landMapStyle === "hills" ? "rgba(74,125,88,0.46)" : "rgba(82,139,112,0.42)";
+      ctx.beginPath(); ctx.moveTo(0, horizon + 25);
+      for (let x = 0; x <= viewWidth + 16; x += 16) {
+        const wx = (x - viewWidth / 2) / view.scale + view.x;
+        const wave = Math.sin(wx * 0.19) * 34 + Math.sin(wx * 0.07 + 1.3) * 50;
+        const y = horizon - (landMapStyle === "valley" ? Math.abs(wave) * 0.65 : wave);
+        ctx.lineTo(x, y);
+      }
+      ctx.lineTo(viewWidth, viewHeight); ctx.lineTo(0, viewHeight); ctx.closePath(); ctx.fill();
+    }
     ctx.fillStyle = "rgba(70,105,116,0.17)";
-    for (let i = 0; i < 18; i++) {
-      const x = ((i * 137 - view.x * 9) % (viewWidth + 100) + viewWidth + 100) % (viewWidth + 100) - 50;
-      const h = 24 + (i * 29 % 65);
-      ctx.fillRect(x, horizon - h, 38 + (i % 3) * 14, h);
+    if (landMapStyle === "city" || landMapStyle === "twins") {
+      for (let i = 0; i < 18; i++) {
+        const x = ((i * 137 - view.x * 9) % (viewWidth + 100) + viewWidth + 100) % (viewWidth + 100) - 50;
+        const h = 24 + (i * 29 % 65);
+        ctx.fillRect(x, horizon - h, 38 + (i % 3) * 14, h);
+      }
     }
   } else {
     ctx.fillStyle = "rgba(255,255,255,0.18)";
@@ -466,6 +479,14 @@ function drawGround() {
   ctx.fillStyle = activeWorld === "ocean" ? "#b0a080" : "#a7aa8a";
   ctx.fillRect(0, p.y, viewWidth, Math.max(3, view.scale * 0.12));
   if (activeWorld === "city") {
+    if (landMapStyle === "desert") {
+      ctx.fillStyle = "#b99a68"; ctx.fillRect(0, p.y, viewWidth, viewHeight - p.y);
+      ctx.fillStyle = "rgba(235,204,143,0.6)";
+      for (let i = 0; i < 10; i++) {
+        const x = ((i * 173 - view.x * 4) % (viewWidth + 100) + viewWidth + 100) % (viewWidth + 100);
+        ctx.beginPath(); ctx.ellipse(x, p.y + 12, 32 + (i % 3) * 14, 7, 0, Math.PI, 0); ctx.fill();
+      }
+    }
     const roadY = p.y + 12;
     ctx.fillStyle = "#59636a";
     ctx.fillRect(0, roadY, viewWidth, Math.max(32, view.scale * 1.45));
