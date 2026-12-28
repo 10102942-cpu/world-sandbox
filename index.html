@@ -46,16 +46,25 @@
           <button class="tool sea-tool" data-sea-tool="wave"><span>〰</span> Generar ola</button>
           <div class="separator"></div>
           <div class="panel-heading">CONDICIONES DEL MAR</div>
+          <label class="setting-label" for="ship-material">Material del casco</label>
+          <select id="ship-material" class="sea-select"><option value="steel">Acero</option><option value="wood">Madera</option><option value="aluminium">Aluminio</option><option value="composite">Compuesto</option></select>
           <label class="setting-label" for="weather">Clima</label>
           <select id="weather" class="sea-select">
             <option value="calm">Calma</option>
             <option value="breezy">Ventoso</option>
             <option value="storm">Tormenta</option>
+            <option value="custom">Personalizado</option>
           </select>
+          <label class="setting-label" for="sea-level">Marea / nivel <output id="sea-level-value">0.0</output></label>
+          <input id="sea-level" type="range" min="-1" max="1" step="0.05" value="0">
           <label class="setting-label" for="wave-height">Altura de olas <output id="wave-value">0.32</output></label>
           <input id="wave-height" type="range" min="0" max="1.8" step="0.02" value="0.32">
+          <label class="setting-label" for="wave-speed">Velocidad de ola <output id="wave-speed-value">1.0×</output></label>
+          <input id="wave-speed" type="range" min="0.2" max="2.5" step="0.1" value="1">
           <label class="setting-label" for="wind">Viento <output id="wind-value">2</output></label>
           <input id="wind" type="range" min="0" max="30" step="1" value="2">
+          <label class="setting-label" for="wind-direction">Dirección del viento</label>
+          <select id="wind-direction" class="sea-select"><option value="1">Hacia la derecha →</option><option value="-1">Hacia la izquierda ←</option></select>
           <label class="setting-label" for="rain">Lluvia <output id="rain-value">0%</output></label>
           <input id="rain" type="range" min="0" max="1" step="0.05" value="0">
           <div class="sea-readout"><span>Agua a bordo</span><b id="flood-readout">0%</b></div>
