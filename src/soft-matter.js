@@ -5,7 +5,7 @@
   const MATERIALS = {
     wood: { color: "#956b45", density: 0.72, stiffness: 0.82, strength: 0.42, damping: 0.075, conductivity: 0.045, heatCapacity: 0.85, expansion: 0.000035, ignition: 285, melt: 900, permeability: 0.035, airDrag: 0.09, waterDrag: 1.35 },
     steel: { color: "#7c9aaa", density: 1.8, stiffness: 0.98, strength: 0.95, damping: 0.095, conductivity: 0.24, heatCapacity: 0.52, expansion: 0.000012, ignition: Infinity, melt: 1450, permeability: 0, airDrag: 0.08, waterDrag: 1.6 },
-    soil: { color: "#967452", density: 1.24, stiffness: 0.48, strength: 0.20, damping: 0.2, conductivity: 0.065, heatCapacity: 1.15, expansion: 0.00002, ignition: Infinity, melt: 1200, permeability: 0.62, airDrag: 0.16, waterDrag: 1.8 },
+    soil: { color: "#967452", density: 1.24, stiffness: 0.82, strength: 0.62, damping: 0.12, conductivity: 0.065, heatCapacity: 1.15, expansion: 0.00002, ignition: Infinity, melt: 1200, permeability: 0.62, airDrag: 0.16, waterDrag: 1.8 },
     rock: { color: "#92918a", density: 1.55, stiffness: 0.92, strength: 0.85, damping: 0.13, conductivity: 0.11, heatCapacity: 0.76, expansion: 0.000009, ignition: Infinity, melt: 1250, permeability: 0.025, airDrag: 0.06, waterDrag: 1.7 },
     sand: { color: "#d5b778", density: 0.86, stiffness: 0.24, strength: 0.095, damping: 0.28, conductivity: 0.055, heatCapacity: 0.92, expansion: 0.000025, ignition: Infinity, melt: 1500, permeability: 0.82, airDrag: 0.22, waterDrag: 1.6 },
     rubber: { color: "#45545b", density: 0.9, stiffness: 0.35, strength: 0.56, damping: 0.3, conductivity: 0.03, heatCapacity: 1.35, expansion: 0.00011, ignition: 235, melt: 190, permeability: 0, airDrag: 0.11, waterDrag: 1.2 }
@@ -15,7 +15,7 @@
     constructor() {
       this.bodies = [];
       this.gravity = 9.81;
-      this.iterations = 5;
+      this.iterations = 8;
       this.maxNodes = 640;
       this.nodeCount = 0;
       this.time = 0;
@@ -235,6 +235,7 @@
         if (node.burning) {
           node.temp += 34 * dt;
           node.char = clamp(node.char + dt * 0.025, 0, 1);
+          node.mass = node.baseMass * (1 - node.char * 0.28);
         }
         node.temp += delta;
         if (node.temp >= mat.ignition && Number.isFinite(mat.ignition)) node.burning = true;
@@ -261,8 +262,10 @@
         const targetLength = spring.baseRest * clamp(expansion, 0.94, 1.12);
         const strain = Math.abs(distance - targetLength) / targetLength;
         spring.strain = strain;
-        const temperatureWeakening = averageTemp > body.materialProps.ignition ? 0.72 : 1;
-        if (strain > spring.strength * temperatureWeakening * 0.82) {
+        const temperatureWeakening = averageTemp > 100 ? Math.max(0.18, 1 - (averageTemp - 100) / 950 * 0.82) : 1;
+        const charWeakening = 1 - Math.max(a.char, b.char) * 0.76;
+        const moistureWeakening = 1 - Math.min(a.moisture, b.moisture) * (body.material === "wood" ? 0.25 : 0.08);
+        if (strain > spring.strength * temperatureWeakening * charWeakening * moistureWeakening * 1.45) {
           spring.broken = true;
           continue;
         }
@@ -270,7 +273,7 @@
         const wb = b.fixed ? 0 : 1 / Math.max(0.02, b.mass);
         const total = wa + wb;
         if (!total) continue;
-        const correction = (distance - targetLength) / distance * spring.stiffness * 0.34;
+        const correction = (distance - targetLength) / distance * spring.stiffness * 0.42;
         const cx = dx * correction, cy = dy * correction;
         a.x += cx * wa / total;
         a.y += cy * wa / total;
@@ -322,6 +325,12 @@
         for (let iteration = 0; iteration < this.iterations; iteration++) this._solveSprings(body, h);
         for (const node of body.nodes) {
           if (node.fixed || node.removed) continue;
+          const groundY = Number.isFinite(env.groundY) ? env.groundY : -Infinity;
+          if (node.y < groundY + 0.06) {
+            node.y = groundY + 0.06;
+            if (node.vy < 0) node.vy *= body.isTerrain ? -0.02 : -0.06;
+            node.x = clamp(node.x, -300, 300);
+          }
           node.vx = (node.x - node.oldX) / h;
           node.vy = (node.y - node.oldY) / h;
           node.vx = clamp(node.vx, -36, 36);
