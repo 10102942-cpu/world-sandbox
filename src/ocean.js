@@ -4,9 +4,10 @@
   class OceanSimulation {
     constructor() {
       this.time = 0;
-      this.waveHeight = 0.32;
+      this.waveHeight = 0.18;
       this.waveSpeed = 1;
-      this.wind = 2;
+      this.seaLevel = 0;
+      this.wind = 1.5;
       this.windDirection = 1;
       this.rain = 0;
       this.weather = "calm";
@@ -20,10 +21,13 @@
     configure(options = {}) {
       if (Number.isFinite(options.waveHeight)) this.waveHeight = Math.max(0, Math.min(1.8, options.waveHeight));
       if (Number.isFinite(options.waveSpeed)) this.waveSpeed = Math.max(0.2, Math.min(2.5, options.waveSpeed));
+      if (Number.isFinite(options.seaLevel)) this.seaLevel = Math.max(-1.2, Math.min(1.2, options.seaLevel));
       if (Number.isFinite(options.wind)) this.wind = Math.max(0, Math.min(30, options.wind));
       if (Number.isFinite(options.rain)) this.rain = Math.max(0, Math.min(1, options.rain));
       if (options.weather) this.weather = options.weather;
     }
+
+    setWindDirection(direction) { this.windDirection = direction < 0 ? -1 : 1; }
 
     setWeather(weather) {
       this.weather = weather;
@@ -38,7 +42,7 @@
 
     surfaceAt(x) {
       const t = this.time;
-      let y = this.waveHeight * (
+      let y = this.seaLevel + this.waveHeight * (
         0.62 * Math.sin(x * 0.18 - t * this.waveSpeed * 1.15) +
         0.25 * Math.sin(x * 0.075 + t * this.waveSpeed * 0.68) +
         0.13 * Math.sin(x * 0.31 - t * this.waveSpeed * 0.52)
