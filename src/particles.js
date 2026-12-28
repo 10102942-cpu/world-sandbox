@@ -10,7 +10,7 @@
       this.activeEmitter = null;
       this.emitterClock = 0;
       this.stats = { water: 0, sand: 0, soil: 0 };
-      this.cellSize = 0.62;
+      this.cellSize = 0.82;
     }
 
     clear() {
@@ -276,7 +276,7 @@
           if (p.kind === "water" && options.liquidPressure) {
             // Hydrostatic support counters most gravity so the liquid remains a volume.
             p.vy -= gravity * h;
-            p.vy += gravity * 0.985 * h;
+            p.vy += gravity * 0.998 * h;
             if (typeof options.surfaceAt === "function") {
               const depth = Math.max(0, options.surfaceAt(p.x) - p.y);
               const waveDrift = Math.sin(p.x * 0.18 + (options.time || 0) * 0.45) * 0.16;
