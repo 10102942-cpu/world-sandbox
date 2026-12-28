@@ -6,7 +6,7 @@
   class ParticleWorld {
     constructor() {
       this.particles = [];
-      this.maxParticles = 1050;
+      this.maxParticles = 700;
       this.activeEmitter = null;
       this.emitterClock = 0;
       this.stats = { water: 0, sand: 0, soil: 0 };
