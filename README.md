@@ -2,7 +2,7 @@
 
 A browser-based 2D physics sandbox for experimenting with deformable matter, water, soil, ships, buildings, aircraft, people and environmental simulations.
 
-## Current prototype (0.7.0)
+## Current prototype (0.8.0)
 
 Technical notes: [mass-spring and multiphysics engine](docs/MASS_SPRING_ENGINE.md) · [maritime simulation](docs/OCEAN_SIMULATION.md).
 
@@ -23,7 +23,8 @@ Technical notes: [mass-spring and multiphysics engine](docs/MASS_SPRING_ENGINE.m
 - Free water particles with local neighbor separation, viscosity and hydrostatic support approximations.
 - A connected cohesive soil patch in the city scene.
 - Ships and buildings are composed of connected mass nodes and springs; their visible hull/facade is a separate skin that follows the deforming structure.
-- Buildings have a denser concrete structural grid, buried foundation rows and four selected fixed steel-anchor axes. Reinforced steel members carry load at selected columns and floor/footing beams; they remain invisible in normal play and appear in copper in the optional structure debug view.
+- Buildings have a denser concrete structural grid, two buried foundation rows and a four-axis internal steel frame. Footing rows receive distributed ground support and friction; there are no permanent fixed points holding the whole structure above the terrain. Steel columns, floor beams and footing ties remain hidden until structure debug is enabled.
+- Earthquake loads act throughout a building's mass and amplify with height. Severe shaking can break concrete/steel connections; damage persists after the event, and gravity continues to deform and settle the structure.
 - Concrete facades have procedural window frames/reflections, floor bands, entrances, vertical facade piers, occasional balconies and roof parapets/fixtures.
 - A Chromebook-oriented budget of up to 700 free particles and 640 connected solid nodes.
 
