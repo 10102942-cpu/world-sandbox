@@ -2,7 +2,7 @@
 
 A browser-based 2D physics sandbox for experimenting with deformable matter, water, soil, ships, buildings, aircraft, people and environmental simulations.
 
-## Current prototype (1.0.0)
+## Current prototype (1.1.0)
 
 Technical notes: [mass-spring and multiphysics engine](docs/MASS_SPRING_ENGINE.md) · [maritime simulation](docs/OCEAN_SIMULATION.md).
 
@@ -10,7 +10,7 @@ Technical notes: [mass-spring and multiphysics engine](docs/MASS_SPRING_ENGINE.m
 - Planck.js rigid-body physics for conventional objects.
 - A mass-spring-damper solver that forms the actual structure of ships and buildings; conventional objects such as aircraft and crates still use Planck.js.
 - Solid bodies are grids of point masses connected by structural, shear and bending springs. Building nodes model a concrete shell; selected steel springs form hidden vertical columns, floor beams and footing ties.
-- Springs use Hooke-style extension forces and velocity dampers, plus iterative position correction for stability.
+- Springs use Hooke-style extension forces and velocity dampers, plus iterative position correction for stability. Building members also accumulate irreversible damage and residual deformation after yielding; stiffness decreases progressively before a member can fail in tension or compression. These are dimensionless, game-calibrated limits, not construction-code values.
 - Spring connections can break under excessive strain; individual nodes can be dragged or pinned.
 - Material parameters include density, stiffness, strength, damping, water permeability, thermal conductivity, heat capacity, thermal expansion, ignition/melting thresholds, and air/water drag.
 - Thermal system: heat input, heat conduction through connected nodes, expansion, combustion/char for combustible materials, and spring weakening at high temperatures.
@@ -24,7 +24,7 @@ Technical notes: [mass-spring and multiphysics engine](docs/MASS_SPRING_ENGINE.m
 - A connected cohesive soil patch in the city scene.
 - Ships and buildings are composed of connected mass nodes and springs; their visible hull/facade is a separate skin that follows the deforming structure.
 - Buildings have a denser concrete structural grid, two buried foundation rows and a four-axis internal steel frame. Footing rows receive distributed ground support and friction; there are no permanent fixed points holding the whole structure above the terrain. Steel columns, floor beams and footing ties remain hidden until structure debug is enabled.
-- Earthquake loads act throughout a building's mass and amplify with height. Severe shaking can break concrete/steel connections; damage persists after the event, and gravity continues to deform and settle the structure.
+- Earthquake loads act throughout a building's mass as inertial forces, with a height-dependent response approximation. The solver includes geometric deformation, member stiffness loss, residual set, cyclic fatigue and gravity-driven settling after damage. Tall-building meshes now retain their requested storey count instead of truncating at 16 visible rows.
 - Concrete facades have procedural window frames/reflections, floor bands, entrances, vertical facade piers, occasional balconies and roof parapets/fixtures.
 - A Chromebook-oriented budget of up to 700 free particles and 640 connected solid nodes.
 
