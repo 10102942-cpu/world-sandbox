@@ -51,6 +51,7 @@
         fill: options.fill || "rgba(129,158,166,0.12)",
         isTerrain: !!options.isTerrain,
         foundationRows: options.foundationRows || 0,
+        foundationDepth: options.foundationDepth || 0,
         buoyancy: options.buoyancy !== false
       };
       const grid = [];
@@ -163,7 +164,7 @@
         fill: "rgba(174,180,178,0.12)",
         buoyancy: false,
         foundationRows,
-        fixedNodeAt: (row, col) => row === 0 && frameCols.includes(col),
+        foundationDepth,
         springMaterialAt: (a, b, kind) => {
           if (kind !== "structural") return null;
           const verticalColumn = a.col === b.col && frameCols.includes(a.col);
@@ -542,9 +543,16 @@
           node.oldY = previousY;
           const force = this._nodeForces(node, body, env, h);
           node.fx += force.fx; node.fy += force.fy;
-          if (env.seismicAcceleration && (!body.visual || body.visual.type !== "building") && !node.fixed) {
-            node.fx -= (env.seismicAcceleration.x || 0) * node.mass * 0.65;
-            node.fy -= (env.seismicAcceleration.y || 0) * node.mass * 0.65;
+          if (env.seismicAcceleration && !node.fixed) {
+            const groundReference = Number.isFinite(env.groundY) ? env.groundY : 0;
+            const heightRatio = body.visual && body.visual.type === "building"
+              ? clamp((node.y - groundReference) / Math.max(1, body.rows * body.spacingY), 0, 1)
+              : 0;
+            const seismicAmplification = body.visual && body.visual.type === "building"
+              ? 1 + heightRatio * 2.4
+              : 1;
+            node.fx -= (env.seismicAcceleration.x || 0) * node.mass * 0.65 * seismicAmplification;
+            node.fy -= (env.seismicAcceleration.y || 0) * node.mass * 0.65 * seismicAmplification;
           }
           if (!node.fixed) {
             node.vx += node.fx / Math.max(0.02, node.mass) * h;
@@ -557,11 +565,10 @@
           }
           // Ground contact uses a soft granular response for soil and rigid support for other solids.
           const groundY = Number.isFinite(env.groundY) ? env.groundY : -Infinity;
-          if (!node.fixed && !node.foundation && node.y < groundY + 0.06) {
-            node.y = groundY + 0.06;
-            if (node.vy < 0) node.vy *= body.isTerrain ? -0.035 : -0.08;
-            node.vx *= body.isTerrain ? 0.92 : 0.985;
-          }
+          const foundationFloor = body.visual && body.visual.type === "building" && node.foundation
+            ? groundY - body.foundationDepth + node.row * body.spacingY + 0.06
+            : groundY + 0.06;
+          if (!node.fixed && node.y < foundationFloor) node.y = foundationFloor;
           nodeTotal++;
           if (node.temp > 100) hotTotal++;
         }
@@ -570,14 +577,20 @@
           if (node.removed) continue;
           if (node.fixed) continue;
           const groundY = Number.isFinite(env.groundY) ? env.groundY : -Infinity;
-          if (!node.foundation && node.y < groundY + 0.06) {
-            node.y = groundY + 0.06;
-            if (node.vy < 0) node.vy *= body.isTerrain ? -0.02 : -0.06;
-            node.x = clamp(node.x, -300, 300);
-          }
+          const contactFloor = body.visual && body.visual.type === "building" && node.foundation
+            ? groundY - body.foundationDepth + node.row * body.spacingY + 0.06
+            : groundY + 0.06;
+          if (node.y < contactFloor) node.y = contactFloor;
+          node.x = clamp(node.x, -300, 300);
           this._collideRigidBodies(node, env.colliders, h);
           node.vx = (node.x - node.oldX) / h;
           node.vy = (node.y - node.oldY) / h;
+          const velocityFloor = body.visual && body.visual.type === "building" && node.foundation
+            ? (Number.isFinite(env.groundY) ? env.groundY : 0) - body.foundationDepth + node.row * body.spacingY + 0.06
+            : (Number.isFinite(env.groundY) ? env.groundY : -Infinity) + 0.06;
+          if (body.visual && body.visual.type === "building" && node.y <= velocityFloor + 0.08) {
+            node.vx *= node.foundation ? 0.08 : 0.18;
+          }
           node.vx = clamp(node.vx, -36, 36);
           node.vy = clamp(node.vy, -36, 36);
         }
