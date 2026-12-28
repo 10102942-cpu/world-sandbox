@@ -25,9 +25,9 @@ Each connection stores:
 
 The grid builder connects horizontal and vertical neighbors, diagonal shear neighbors, and longer-range bending neighbors. This makes a patch resist translation, shear and bending instead of behaving as a set of independent dots.
 
-Spring forces use a Hooke-style extension term plus a damper term based on relative velocity. A small number of iterative positional corrections is also applied each step to improve stability in a browser-friendly solver. When strain exceeds the connection's material-dependent threshold, that spring is marked broken. The renderer omits broken connections and cells whose supporting diagonal is gone.
+Spring forces use a Hooke-style extension term plus a damper term based on relative velocity. A small number of iterative positional corrections is also applied each step to improve stability in a browser-friendly solver. When strain exceeds the connection's material-dependent threshold, that spring is marked broken. The normal renderer omits the internal network entirely. It draws only each object's visible skin; cells lose their visible surface when the structural links around them break. The **Mostrar nodos y resortes** control reveals the hidden graph for inspection. Structural cutting, heating and pinning automatically expose this debug view.
 
-The default City scene contains a cohesive soil patch. The Sea scene contains a flexible hull mesh. The **Malla de resortes** button adds another soil patch or flexible hull depending on the active scene.
+The default City scene contains buildings whose physical composition is a mass-spring grid, plus a cohesive soil patch. The Sea scene contains ships whose hull and superstructure are also mass-spring grids. A light kinematic proxy is retained only for selection, inspector placement and contact notifications; it is not the ship/building's structural body. The visible facade and hull are drawn as independent skins that follow the grid nodes.
 
 ## Fluid coupling
 
@@ -63,7 +63,7 @@ This is a simplified aerodynamic model, not a full computational fluid dynamics 
 
 The current budgets are 640 connected solid nodes and 700 free particles. These limits keep the prototype more practical on modest Chromebooks.
 
-Rigid-object contacts for spring nodes and water particles use approximate bounding regions, not full polygon/mesh collision. The ocean surface is still procedural; it is not yet the shallow-water-equation solver described by Floating Sandbox. The current hull is a small demonstration grid, not a full ship assembled from imported pixels. Spring fracture is local; disconnected fragments and changing mesh topology still need more work.
+Rigid-object contacts for spring nodes and water particles use approximate bounds, not full polygon/mesh collision. The ocean surface is still procedural; it is not yet the shallow-water-equation solver described by Floating Sandbox. Ship and building structures are coarse regular grids with separate skins, not pixel maps assembled from imported images. Local spring failure opens gaps and allows deformation, but disconnected fragments are not yet rebuilt as independent bodies. Ship material/displacement behavior is simplified for a browser-scale prototype.
 
 ## Next steps
 
