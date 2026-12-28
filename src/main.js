@@ -647,6 +647,10 @@ function syncSoftStructures() {
 
 function draw(time) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.save();
+  if (currentGroundMotion && activeWorld === "city") {
+    ctx.translate(currentGroundMotion.x * view.scale * 0.55, 0);
+  }
   drawBackground();
   drawGround();
   drawWater(time);
@@ -655,6 +659,7 @@ function draw(time) {
   if (particleWorld) particleWorld.draw(ctx, worldToScreen, view.scale);
   if (softMatter) softMatter.draw(ctx, worldToScreen, view.scale, showStructureDebug);
   drawSoftStructureSelection();
+  ctx.restore();
 }
 
 function applyGravityScale() {
@@ -709,8 +714,8 @@ function triggerEarthquake() {
   earthquakeEvent = {
     elapsed: 0,
     duration: 10 + intensity * 6,
-    amplitude: 0.025 + intensity * 0.115,
-    frequency: 1.7 + intensity * 0.9
+    amplitude: 0.035 + intensity * 0.19,
+    frequency: 1.6 + intensity * 1.0
   };
   toast("Terremoto iniciado · sacudida del terreno y los cimientos");
 }
