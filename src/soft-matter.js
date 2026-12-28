@@ -133,7 +133,7 @@
     createBuildingStructure(centerX, baseY, columns = 6, floors = 7) {
       const width = (columns + 1) * 0.76;
       const height = (floors + 1) * 0.76;
-      const cols = clamp(columns * 2 + 2, 6, 16);
+      const cols = clamp(columns * 2, 6, 16);
       const foundationRows = 2;
       // Two structural sample rows per storey preserve the full height of tall buildings.
       const visibleRows = clamp(floors * 2 + 1, 5, 43);
