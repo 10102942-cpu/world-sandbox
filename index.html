@@ -10,6 +10,7 @@
   <script defer src="./src/ocean.js"></script>
   <script defer src="./src/particles.js"></script>
   <script defer src="./src/soft-matter.js"></script>
+  <script defer src="./src/atmosphere.js"></script>
   <script defer src="./src/main.js"></script>
 </head>
 <body>
@@ -56,6 +57,30 @@
         <button class="tool matter-tool" data-matter-tool="pin"><span>⌖</span> Fijar / soltar nodo</button>
         <label class="setting-label" for="heat-temperature">Temperatura <output id="heat-value">450 °C</output></label>
         <input id="heat-temperature" type="range" min="20" max="900" step="10" value="450">
+
+        <div class="separator"></div>
+        <div class="panel-heading">EVENTOS NATURALES</div>
+        <button id="earthquake-btn" class="tool disaster-tool"><span>〰</span> Terremoto</button>
+        <button id="tsunami-btn" class="tool disaster-tool"><span>🌊</span> Maremoto</button>
+        <label class="setting-label" for="disaster-intensity">Intensidad <output id="disaster-value">70%</output></label>
+        <input id="disaster-intensity" type="range" min="20" max="100" step="5" value="70">
+        <p class="hint">El terremoto sacude los cimientos. El maremoto genera una ola larga que avanza por el escenario marino.</p>
+
+        <div class="separator"></div>
+        <div class="panel-heading">GRAVEDAD</div>
+        <label class="setting-label" for="gravity">Aceleración <output id="gravity-value">9.81 m/s²</output></label>
+        <input id="gravity" type="range" min="0.50" max="1.50" step="0.05" value="1">
+        <div class="environment-readout">Gravedad terrestre · 9.81 m/s²</div>
+
+        <div class="separator"></div>
+        <div class="panel-heading">AIRE Y AERODINÁMICA</div>
+        <label class="setting-label" for="wind">Viento <output id="wind-value">2</output></label>
+        <input id="wind" type="range" min="0" max="30" step="1" value="2">
+        <label class="setting-label" for="wind-direction">Dirección del viento</label>
+        <select id="wind-direction" class="sea-select"><option value="1">Hacia la derecha →</option><option value="-1">Hacia la izquierda ←</option></select>
+        <div class="environment-readout">Densidad del aire · 1.225 kg/m³</div>
+        <button id="airflow-toggle" class="tool airflow-toggle"><span>⇢</span> Mostrar corrientes de aire</button>
+
         <section id="ocean-controls" class="ocean-controls" hidden>
           <div class="separator"></div>
           <div class="panel-heading">HERRAMIENTAS MARINAS</div>
@@ -82,10 +107,6 @@
           <input id="wave-height" type="range" min="0" max="1.8" step="0.02" value="0.18">
           <label class="setting-label" for="wave-speed">Velocidad de ola <output id="wave-speed-value">1.0×</output></label>
           <input id="wave-speed" type="range" min="0.2" max="2.5" step="0.1" value="1">
-          <label class="setting-label" for="wind">Viento <output id="wind-value">2</output></label>
-          <input id="wind" type="range" min="0" max="30" step="1" value="2">
-          <label class="setting-label" for="wind-direction">Dirección del viento</label>
-          <select id="wind-direction" class="sea-select"><option value="1">Hacia la derecha →</option><option value="-1">Hacia la izquierda ←</option></select>
           <label class="setting-label" for="rain">Lluvia <output id="rain-value">0%</output></label>
           <input id="rain" type="range" min="0" max="1" step="0.05" value="0">
           <div class="sea-readout"><span>Agua a bordo</span><b id="flood-readout">0%</b></div>
@@ -133,7 +154,7 @@
         <div class="stat-row"><span>Vista</span><b>2D lateral</b></div>
       </aside>
     </main>
-    <footer class="footer"><span>WORLD SANDBOX <b>0.5.0</b></span><span>SIMULADOR 2D · MASA-RESORTE + FLUIDOS</span></footer>
+    <footer class="footer"><span>WORLD SANDBOX <b>0.6.0</b></span><span>SIMULADOR 2D · MASA-RESORTE + FLUIDOS</span></footer>
     <div id="toast" role="status"></div>
   </div>
 </body>
