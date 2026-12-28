@@ -119,7 +119,7 @@ function makePlane(x = -10, y = 7.5) {
 function makeShip(x = 0, y = 2.3) {
   const material = SHIP_MATERIALS[selectedShipMaterial] || SHIP_MATERIALS.steel;
   const width = 5.46, height = 2.1;
-  const structure = softMatter.createShipStructure(x, y - height * 0.5, selectedShipMaterial);
+  const structure = softMatter.createShipStructure(x, y - height * 0.5 - 0.55, selectedShipMaterial);
   if (!structure) {
     toast("Límite de estructuras alcanzado");
     return null;
@@ -131,6 +131,7 @@ function makeShip(x = 0, y = 2.3) {
     width, height, softBody: structure,
     compartments: [-1.5, -0.5, 0.5, 1.5].map((localX, index) => ({ index, x: localX, water: 0, leak: 0, hole: false }))
   });
+  structure.visual.entry = entry;
   if (ocean) ocean.registerShip(entry);
   return entry;
 }
@@ -347,10 +348,14 @@ function spawn(type) {
     if (activeWorld === "ocean") softMatter.createFloatingMesh(view.x + 1, Math.max(0.2, ocean ? ocean.seaLevel + 0.25 : 0.25));
     else softMatter.createSoilPatch(view.x - 1, 0.5, 8, 4);
     updateCount();
-    toast(activeWorld === "ocean" ? "Casco flexible creado · partículas conectadas" : "Masa de terreno creada · red de resortes");
+    toast(activeWorld === "ocean" ? "Malla flexible de prueba creada" : "Terreno de partículas creado");
     return;
   } else {
     entry = makeCrate(view.x, view.y + 3.5);
+  }
+  if (!entry) {
+    toast("No se pudo crear el objeto: límite de estructuras");
+    return;
   }
   selected = entry;
   showSelection(selected);
@@ -667,6 +672,19 @@ function frame(time) {
       applyBuoyancy();
       world.step(1 / 60);
       if (softMatter) {
+        if (activeWorld === "ocean") {
+          for (const entry of entries) {
+            if (entry.kind !== "ship" || !entry.softBody) continue;
+            const center = entry.body.getPosition().x;
+            for (const node of entry.softBody.nodes) {
+              if (node.row > 2) continue;
+              const compartment = (entry.compartments || []).reduce((best, item) =>
+                Math.abs(item.x - (node.x - center)) < Math.abs(best.x - (node.x - center)) ? item : best,
+                entry.compartments[0]);
+              if (compartment) node.moisture = clamp(compartment.water * 0.85, 0, 1);
+            }
+          }
+        }
         softMatter.step(1 / 60, {
           groundY: activeWorld === "ocean" ? -8 : 0,
           windX: activeWorld === "ocean" && ocean ? ocean.wind * ocean.windDirection : 0,
