@@ -4,3 +4,5 @@
 .particle-tool.active{background:#2a3b30;border-color:#587c5f;color:#f0f8eb}.particle-tool.active span{color:#a7d98d}#particle-count{color:#8bd3a7}
 
 .matter-tool.active{background:#47362a;border-color:#9a7652;color:#fff0dc}.matter-tool.active span{color:#ffd29c}#matter-count{color:#e5bc8e}
+
+.structure-debug.active{background:#314354;border-color:#5c94ad;color:#f2fbff}.structure-debug.active span{color:#90e4f7}.structure-hint{margin-top:4px;margin-bottom:12px}
