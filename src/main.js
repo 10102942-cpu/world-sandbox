@@ -794,6 +794,7 @@ function frame(time) {
         wind: atmosphere ? atmosphere.windSpeed : 0,
         windDirection: atmosphere ? atmosphere.windDirection : 1,
         liquidPressure: activeWorld === "ocean",
+        waterCurrentAt: activeWorld === "ocean" && ocean ? (x, y) => ocean.currentAt(x, y) : null,
         seismicAcceleration: currentGroundMotion ? { x: currentGroundMotion.ax, y: currentGroundMotion.ay } : null,
         time: ocean ? ocean.time : 0
       });
