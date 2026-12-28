@@ -13,6 +13,9 @@
       this.weather = "calm";
       this.wakes = [];
       this.bubbles = [];
+      this.vortices = [];
+      this.spray = [];
+      this.silt = [];
       this.lightning = 0;
       this.lightningClock = 8;
       this.lastShipX = new WeakMap();
@@ -63,6 +66,27 @@
         direction: Math.random() < 0.5 ? -1 : 1
       });
       if (this.wakes.length > 50) this.wakes.shift();
+    }
+
+    addVortex(x, y, intensity = 14) {
+      this.vortices.push({ x, y, age: 0, life: 9, radius: 5.5, intensity });
+      if (this.vortices.length > 5) this.vortices.shift();
+    }
+
+    addSpray(x, y, direction = 1, amount = 5) {
+      for (let i = 0; i < amount; i++) this.spray.push({
+        x, y, vx: direction * (0.35 + Math.random() * 1.25),
+        vy: 0.45 + Math.random() * 1.45, life: 0.45 + Math.random() * 0.55,
+        size: 0.025 + Math.random() * 0.045
+      });
+    }
+
+    addSilt(x, y, amount = 5) {
+      for (let i = 0; i < amount; i++) this.silt.push({
+        x: x + (Math.random() - 0.5) * 0.45, y: y + Math.random() * 0.25,
+        vx: (Math.random() - 0.5) * 0.45, vy: 0.08 + Math.random() * 0.24,
+        life: 1.2 + Math.random() * 1.6, size: 0.04 + Math.random() * 0.09
+      });
     }
 
     addBubble(x, y, amount = 3) {
@@ -132,6 +156,12 @@
       this.lightning = Math.max(0, this.lightning - dt);
       for (const wake of this.wakes) wake.age += dt;
       this.wakes = this.wakes.filter(w => w.age < w.life);
+      for (const vortex of this.vortices) vortex.age += dt;
+      this.vortices = this.vortices.filter(v => v.age < v.life);
+      for (const particle of this.spray) { particle.x += particle.vx * dt; particle.y += particle.vy * dt; particle.vy -= 1.25 * dt; particle.life -= dt; }
+      this.spray = this.spray.filter(p => p.life > 0);
+      for (const particle of this.silt) { particle.x += particle.vx * dt; particle.y += particle.vy * dt; particle.life -= dt; }
+      this.silt = this.silt.filter(p => p.life > 0);
       for (const bubble of this.bubbles) {
         bubble.y += bubble.velocity * dt;
         bubble.x += bubble.drift * dt;
@@ -151,6 +181,19 @@
         }
 
         let wetSamples = 0;
+        for (const vortex of this.vortices) {
+          const dx = p.x - vortex.x;
+          const dy = p.y - vortex.y;
+          const distance = Math.hypot(dx, dy);
+          if (distance < vortex.radius) {
+            const falloff = 1 - distance / vortex.radius;
+            const strength = vortex.intensity * falloff * (1 - vortex.age / vortex.life);
+            const nx = dx / Math.max(0.2, distance);
+            const ny = dy / Math.max(0.2, distance);
+            body.applyForceToCenter({ x: -ny * strength * 0.72 + nx * strength * 0.12, y: nx * strength * 0.52 + ny * strength * 0.12 }, true);
+            body.applyTorque(strength * 0.075, true);
+          }
+        }
         for (const localX of [-2.0, -0.72, 0.72, 2.0]) {
           const localY = -0.29;
           const wx = p.x + Math.cos(body.getAngle()) * localX - Math.sin(body.getAngle()) * localY;
@@ -170,6 +213,20 @@
           }
         }
 
+        entry.submergedTime = (entry.submergedTime || 0) + (wetSamples > 0 ? dt * wetSamples / 4 : 0);
+        entry.rustFactor = Math.max(0, Math.min(1, entry.submergedTime / 180));
+        entry.splashTimer = (entry.splashTimer || 0) - dt;
+        if (speed > 2.1 && entry.splashTimer <= 0) {
+          const bowX = p.x + Math.cos(body.getAngle()) * 2.15;
+          const bowY = p.y + Math.sin(body.getAngle()) * 2.15 - 0.25;
+          const surface = this.surfaceAt(bowX);
+          if (Math.abs(surface - bowY) < 1.5) this.addSpray(bowX, surface, Math.sign(v.x || 1), 3);
+          entry.splashTimer = 0.18;
+        }
+        if (p.y < -6.3 && speed > 1.2) {
+          entry.siltTimer = (entry.siltTimer || 0) - dt;
+          if (entry.siltTimer <= 0) { this.addSilt(p.x, -7.7, 4); entry.siltTimer = 0.35; }
+        }
         const exposed = Math.max(0.15, 1 - wetSamples / 5);
         if (this.wind > 0) {
           const windForce = Math.min(7, this.wind * this.wind * 0.008) * exposed;
@@ -259,6 +316,16 @@
         }
         ctx.stroke();
       }
+      for (const particle of this.spray) {
+        const screen = worldToScreen(particle.x, particle.y);
+        ctx.fillStyle = `rgba(225,248,246,${Math.max(0, particle.life)})`;
+        ctx.beginPath(); ctx.arc(screen.x, screen.y, Math.max(1, particle.size * viewScale), 0, Math.PI * 2); ctx.fill();
+      }
+      for (const particle of this.silt) {
+        const screen = worldToScreen(particle.x, particle.y);
+        ctx.fillStyle = `rgba(177,160,123,${Math.min(0.32, particle.life * 0.16)})`;
+        ctx.beginPath(); ctx.arc(screen.x, screen.y, Math.max(1, particle.size * viewScale), 0, Math.PI * 2); ctx.fill();
+      }
       for (const bubble of this.bubbles) {
         const screen = worldToScreen(bubble.x, bubble.y);
         if (screen.y < 0 || screen.y > height) continue;
@@ -270,6 +337,18 @@
       }
       ctx.restore();
 
+      for (const vortex of this.vortices) {
+        const centerX = width / 2 + (vortex.x - view.x) * viewScale;
+        const centerY = worldToScreen(vortex.x, this.surfaceAt(vortex.x)).y;
+        const fade = Math.max(0, 1 - vortex.age / vortex.life);
+        ctx.strokeStyle = `rgba(235,249,246,${0.24 * fade})`;
+        ctx.lineWidth = 2;
+        for (let ring = 0; ring < 3; ring++) {
+          ctx.beginPath();
+          ctx.ellipse(centerX, centerY, (20 + ring * 13) * fade, (4 + ring * 2) * fade, 0, Math.PI * 0.1, Math.PI * 1.8);
+          ctx.stroke();
+        }
+      }
       if (this.rain > 0.02) {
         const count = Math.floor(this.rain * 90);
         ctx.strokeStyle = `rgba(224,241,246,${0.16 + this.rain * 0.22})`;
