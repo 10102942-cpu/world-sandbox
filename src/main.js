@@ -119,7 +119,7 @@ function makePlane(x = -10, y = 7.5) {
 function makeShip(x = 0, y = 2.3) {
   const material = SHIP_MATERIALS[selectedShipMaterial] || SHIP_MATERIALS.steel;
   const width = 5.46, height = 2.1;
-  const structure = softMatter.createShipStructure(x, y - height * 0.5 - 0.55, selectedShipMaterial);
+  const structure = softMatter.createShipStructure(x, y - height * 0.5 - 1.4, selectedShipMaterial);
   if (!structure) {
     toast("Límite de estructuras alcanzado");
     return null;
@@ -200,8 +200,8 @@ function switchWorld(type) {
   world.on("begin-contact", contact => {
     const a = contact.getFixtureA().getBody().getUserData();
     const b = contact.getFixtureB().getBody().getUserData();
-    if (a && b && a.kind === "plane" && b.kind === "building") pendingImpacts.push({ group: b.group, hit: b, plane: a });
-    if (b && a && b.kind === "plane" && a.kind === "building") pendingImpacts.push({ group: a.group, hit: a, plane: b });
+    if (a && b && a.kind === "plane" && (b.kind === "building" || b.kind === "ship")) pendingImpacts.push({ group: b.group || b, hit: b, plane: a });
+    if (b && a && b.kind === "plane" && (a.kind === "building" || a.kind === "ship")) pendingImpacts.push({ group: a.group || a, hit: a, plane: b });
   });
   if (ocean) {
     ocean.time = 0;
@@ -229,27 +229,28 @@ function switchWorld(type) {
 }
 
 function damageBuilding(group, hit, plane) {
-  if (!group || !group.structure || !hit || hit.removed || !plane || plane.removed) return;
+  const structure = group && group.structure ? group.structure : hit && hit.softBody;
+  if (!structure || structure.removed || !hit || hit.removed || !plane || plane.removed) return;
   const velocity = plane.body.getLinearVelocity();
   const impactSpeed = Math.hypot(velocity.x, velocity.y);
   if (impactSpeed < 3.5) return;
   const p = plane.body.getPosition();
   let nearest = null, nearestDistance = Infinity;
-  for (const node of group.structure.nodes) {
+  for (const node of structure.nodes) {
     const distance = Math.hypot(node.x - p.x, node.y - p.y);
     if (distance < nearestDistance) { nearest = node; nearestDistance = distance; }
   }
   if (!nearest) return;
-  const radius = clamp(0.8 + impactSpeed * 0.075, 1.0, 2.5);
-  const broken = softMatter.damageBodyAt(group.structure, nearest.x, nearest.y, radius);
-  softMatter.applyRadialImpulse(nearest.x, nearest.y, radius * 1.4, clamp(impactSpeed * 0.6, 3, 18), group.structure);
-  if (broken) toast("Daño estructural · " + broken + " conexiones rotas");
+  const radius = clamp(0.7 + impactSpeed * 0.07, 0.9, 2.4);
+  const broken = softMatter.damageBodyAt(structure, nearest.x, nearest.y, radius);
+  softMatter.applyRadialImpulse(nearest.x, nearest.y, radius * 1.4, clamp(impactSpeed * 0.6, 3, 18), structure);
+  if (broken) toast((hit.kind === "ship" ? "Daño en el casco · " : "Daño estructural · ") + broken + " conexiones rotas");
 }
 
 function processImpacts() {
   if (!pendingImpacts.length) return;
   const unique = new Map();
-  for (const hit of pendingImpacts) unique.set(hit.group, hit);
+  for (const hit of pendingImpacts) unique.set(hit.group || hit.hit, hit);
   pendingImpacts = [];
   for (const hit of unique.values()) damageBuilding(hit.group, hit.hit, hit.plane);
 }
@@ -629,7 +630,11 @@ function syncSoftStructures() {
     }
     entry.width = Math.max(0.2, maxX - minX);
     entry.height = Math.max(0.2, maxY - minY);
-    entry.body.setTransform(V((minX + maxX) * 0.5, (minY + maxY) * 0.5), 0);
+    const centerX = (minX + maxX) * 0.5;
+    const centerY = (minY + maxY) * 0.5;
+    const previous = entry.body.getPosition();
+    entry.body.setLinearVelocity(V(clamp((centerX - previous.x) * 60, -36, 36), clamp((centerY - previous.y) * 60, -36, 36)));
+    entry.body.setTransform(V(centerX, centerY), 0);
   }
 }
 
