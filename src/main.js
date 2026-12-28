@@ -6,6 +6,11 @@ const P = window.planck;
 const ocean = window.OceanSimulation ? new window.OceanSimulation() : null;
 const particleWorld = window.ParticleWorld ? new window.ParticleWorld() : null;
 const softMatter = window.SoftMatterWorld ? new window.SoftMatterWorld() : null;
+const atmosphere = window.AtmosphereSimulation ? new window.AtmosphereSimulation() : null;
+const GRAVITY = 9.81;
+let gravityScale = 1;
+let earthquakeEvent = null;
+let currentGroundMotion = null;
 let activeMatterTool = null;
 let activeParticleTool = null;
 let activeSeaTool = "select";
@@ -196,7 +201,7 @@ function switchWorld(type) {
   particleWorld?.setEmitter(null);
   document.querySelectorAll("[data-particle-tool]").forEach(button => button.classList.remove("active"));
   clearWorld();
-  world = new P.World({ gravity: V(0, -10) });
+  world = new P.World({ gravity: V(0, -GRAVITY * gravityScale) });
   world.on("begin-contact", contact => {
     const a = contact.getFixtureA().getBody().getUserData();
     const b = contact.getFixtureB().getBody().getUserData();
@@ -210,7 +215,10 @@ function switchWorld(type) {
     ocean.vortices = [];
     ocean.spray = [];
     ocean.silt = [];
+    ocean.tsunamis = [];
   }
+  earthquakeEvent = null;
+  currentGroundMotion = null;
   document.querySelector("#ocean-controls").hidden = type !== "ocean";
   if (type === "city") {
     buildCity();
@@ -418,7 +426,7 @@ function drawBackground() {
 }
 
 function drawGround() {
-  const groundY = activeWorld === "ocean" ? -8 : 0;
+  const groundY = (activeWorld === "ocean" ? -8 : 0) + (activeWorld === "city" && currentGroundMotion ? currentGroundMotion.y : 0);
   const p = worldToScreen(0, groundY);
   const ground = ctx.createLinearGradient(0, p.y, 0, viewHeight);
   if (activeWorld === "ocean") {
@@ -642,10 +650,78 @@ function draw(time) {
   drawBackground();
   drawGround();
   drawWater(time);
+  if (atmosphere) atmosphere.draw(ctx, viewWidth, viewHeight, view, worldToScreen, view.scale);
   for (const entry of entries) drawEntry(entry);
   if (particleWorld) particleWorld.draw(ctx, worldToScreen, view.scale);
   if (softMatter) softMatter.draw(ctx, worldToScreen, view.scale, showStructureDebug);
   drawSoftStructureSelection();
+}
+
+function applyGravityScale() {
+  const acceleration = GRAVITY * gravityScale;
+  if (world && typeof world.setGravity === "function") world.setGravity(V(0, -acceleration));
+  if (softMatter) softMatter.gravity = acceleration;
+  if (particleWorld) particleWorld.gravity = acceleration;
+  const readout = document.querySelector("#gravity-value");
+  if (readout) readout.textContent = acceleration.toFixed(2) + " m/s²";
+}
+
+function readDisasterIntensity() {
+  return clamp(Number(document.querySelector("#disaster-intensity").value) / 100, 0.2, 1);
+}
+
+function advanceEarthquake(dt) {
+  if (!earthquakeEvent) return null;
+  earthquakeEvent.elapsed += dt;
+  const event = earthquakeEvent;
+  if (event.elapsed >= event.duration) {
+    earthquakeEvent = null;
+    return null;
+  }
+  const t = event.elapsed;
+  const omega = Math.PI * 2 * event.frequency;
+  const envelope = Math.sin(Math.PI * t / event.duration);
+  const envelopeRate = Math.PI / event.duration * Math.cos(Math.PI * t / event.duration);
+  const envelopeAccel = -Math.PI * Math.PI / (event.duration * event.duration) * envelope;
+  const phaseX = omega * t;
+  const phaseY = omega * 1.31 * t + 0.7;
+  const amplitude = event.amplitude;
+  const x = amplitude * envelope * Math.sin(phaseX);
+  const vx = amplitude * (envelopeRate * Math.sin(phaseX) + envelope * omega * Math.cos(phaseX));
+  const ax = amplitude * ((envelopeAccel - envelope * omega * omega) * Math.sin(phaseX) + 2 * envelopeRate * omega * Math.cos(phaseX));
+  const verticalAmplitude = amplitude * 0.18;
+  const verticalOmega = omega * 1.31;
+  const y = verticalAmplitude * envelope * Math.sin(phaseY);
+  const vy = verticalAmplitude * (envelopeRate * Math.sin(phaseY) + envelope * verticalOmega * Math.cos(phaseY));
+  const ay = verticalAmplitude * ((envelopeAccel - envelope * verticalOmega * verticalOmega) * Math.sin(phaseY) + 2 * envelopeRate * verticalOmega * Math.cos(phaseY));
+  const motion = { x, y, vx, vy, ax, ay };
+  for (const entry of entries) {
+    if (!entry || entry.removed || entry.softBody || !entry.body.isDynamic()) continue;
+    const mass = Math.max(0.01, entry.body.getMass());
+    entry.body.applyForceToCenter(V(-ax * mass * 0.65, -ay * mass * 0.65), true);
+  }
+  return motion;
+}
+
+function triggerEarthquake() {
+  if (activeWorld !== "city") switchWorld("city");
+  const intensity = readDisasterIntensity();
+  earthquakeEvent = {
+    elapsed: 0,
+    duration: 10 + intensity * 6,
+    amplitude: 0.025 + intensity * 0.115,
+    frequency: 1.7 + intensity * 0.9
+  };
+  toast("Terremoto iniciado · sacudida del terreno y los cimientos");
+}
+
+function triggerTsunami() {
+  if (activeWorld !== "ocean") switchWorld("ocean");
+  if (!ocean) return;
+  const intensity = readDisasterIntensity();
+  const originX = view.x - Math.max(18, viewWidth / view.scale * 0.72);
+  const event = ocean.triggerTsunami(originX, 0.75 + intensity * 2.75, 1);
+  toast("Maremoto generado · ola de " + event.amplitude.toFixed(1) + " m avanzando hacia la costa");
 }
 
 function updateNPCs(dt) {
@@ -673,6 +749,8 @@ function frame(time) {
     accumulator += dt * speed;
     while (accumulator >= 1 / 60) {
       updateNPCs(1 / 60);
+      currentGroundMotion = advanceEarthquake(1 / 60);
+      if (atmosphere) atmosphere.step(entries, 1 / 60);
       applyBuoyancy();
       world.step(1 / 60);
       if (softMatter) {
@@ -691,9 +769,13 @@ function frame(time) {
         }
         softMatter.step(1 / 60, {
           groundY: activeWorld === "ocean" ? -8 : 0,
-          windX: activeWorld === "ocean" && ocean ? ocean.wind * ocean.windDirection : 0,
-          windY: 0,
+          windX: atmosphere ? atmosphere.windAt(0, 0).x : 0,
+          windY: atmosphere ? atmosphere.windAt(0, 0).y : 0,
+          airVelocityAt: atmosphere ? (x, y) => atmosphere.windAt(x, y) : null,
+          airDensity: atmosphere ? atmosphere.density : 1.225,
+          groundMotion: currentGroundMotion,
           waterSurfaceAt: activeWorld === "ocean" && ocean ? x => ocean.surfaceAt(x) : null,
+          waterCurrentAt: activeWorld === "ocean" && ocean ? (x, y) => ocean.currentAt(x, y) : null,
           waterDensity: 1,
           colliders: entries
         });
@@ -703,8 +785,8 @@ function frame(time) {
         groundY: activeWorld === "ocean" ? -8 : 0,
         seabedY: activeWorld === "ocean" ? -8 : 0,
         surfaceAt: activeWorld === "ocean" && ocean ? x => ocean.surfaceAt(x) : null,
-        wind: activeWorld === "ocean" && ocean ? ocean.wind : 0,
-        windDirection: activeWorld === "ocean" && ocean ? ocean.windDirection : 1,
+        wind: atmosphere ? atmosphere.windSpeed : 0,
+        windDirection: atmosphere ? atmosphere.windDirection : 1,
         liquidPressure: activeWorld === "ocean",
         time: ocean ? ocean.time : 0
       });
@@ -885,6 +967,21 @@ canvas.addEventListener("wheel", event => {
 }, { passive: false });
 
 document.querySelectorAll("[data-world]").forEach(button => button.addEventListener("click", () => switchWorld(button.dataset.world)));
+document.querySelector("#earthquake-btn").addEventListener("click", triggerEarthquake);
+document.querySelector("#tsunami-btn").addEventListener("click", triggerTsunami);
+document.querySelector("#disaster-intensity").addEventListener("input", event => {
+  document.querySelector("#disaster-value").textContent = event.target.value + "%";
+});
+document.querySelector("#gravity").addEventListener("input", event => {
+  gravityScale = Number(event.target.value);
+  applyGravityScale();
+});
+const airflowToggle = document.querySelector("#airflow-toggle");
+if (airflowToggle && atmosphere) airflowToggle.addEventListener("click", () => {
+  atmosphere.showFlow = !atmosphere.showFlow;
+  airflowToggle.classList.toggle("active", atmosphere.showFlow);
+  airflowToggle.textContent = atmosphere.showFlow ? "⇢ Ocultar corrientes de aire" : "⇢ Mostrar corrientes de aire";
+});
 const structureDebugButton = document.querySelector("#structure-debug");
 if (structureDebugButton) structureDebugButton.addEventListener("click", () => {
   showStructureDebug = !showStructureDebug;
@@ -959,6 +1056,7 @@ if (weatherSelect && ocean) weatherSelect.addEventListener("change", event => {
   ocean.setWeather(event.target.value);
   document.querySelector("#wave-height").value = ocean.waveHeight;
   document.querySelector("#wind").value = ocean.wind;
+  if (atmosphere) atmosphere.setWind(ocean.wind, atmosphere.windDirection);
   document.querySelector("#rain").value = ocean.rain;
   document.querySelector("#wave-value").textContent = ocean.waveHeight.toFixed(2);
   document.querySelector("#wind-value").textContent = String(Math.round(ocean.wind));
@@ -986,7 +1084,9 @@ document.querySelector("#sea-level").addEventListener("input", event => {
   weatherSelect.value = "custom";
 });
 document.querySelector("#wind-direction").addEventListener("change", event => {
-  if (ocean) ocean.setWindDirection(Number(event.target.value));
+  const direction = Number(event.target.value);
+  if (ocean) ocean.setWindDirection(direction);
+  if (atmosphere) atmosphere.setWind(atmosphere.windSpeed, direction);
 });
 document.querySelector("#ship-material").addEventListener("change", event => {
   selectedShipMaterial = event.target.value;
@@ -995,8 +1095,9 @@ document.querySelector("#ship-material").addEventListener("change", event => {
 document.querySelector("#wind").addEventListener("input", event => {
   const value = Number(event.target.value);
   if (ocean) { ocean.configure({ wind: value }); ocean.weather = "custom"; }
+  if (atmosphere) atmosphere.setWind(value);
   document.querySelector("#wind-value").textContent = String(value);
-  weatherSelect.value = "custom";
+  if (weatherSelect) weatherSelect.value = "custom";
 });
 document.querySelector("#rain").addEventListener("input", event => {
   const value = Number(event.target.value);
@@ -1015,16 +1116,18 @@ document.querySelector("#speed").addEventListener("input", event => {
 window.addEventListener("resize", resize);
 
 function init() {
-  if (!P || !ctx || !ocean || !particleWorld || !softMatter) {
+  if (!P || !ctx || !ocean || !particleWorld || !softMatter || !atmosphere) {
     document.querySelector("#canvas-error").hidden = false;
     statusEl.innerHTML = "<i></i> Error en el motor 2D";
     return;
   }
   resize();
+  applyGravityScale();
+  if (atmosphere) atmosphere.setWind(2.4, 1);
   switchWorld("city");
   statusEl.classList.add("ready");
   statusEl.innerHTML = "<i></i> Motor 2D listo";
-  document.querySelector("#physics-status").textContent = "Masa-resorte + fluidos";
+  document.querySelector("#physics-status").textContent = "Masa-resorte + aire + fluidos";
   document.querySelector("#pause-btn").disabled = false;
   document.querySelector("#reset-btn").disabled = false;
   requestAnimationFrame(frame);
