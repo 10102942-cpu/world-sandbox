@@ -32,7 +32,7 @@
 
     createGrid(options = {}) {
       const cols = clamp(Math.floor(options.cols || 8), 2, 28);
-      const rows = clamp(Math.floor(options.rows || 4), 2, 20);
+      const rows = clamp(Math.floor(options.rows || 4), 2, 48);
       if (this.nodeCount + cols * rows > this.maxNodes) return null;
       const mat = MATERIALS[options.material || "wood"] || MATERIALS.wood;
       const spacing = options.spacing || 0.38;
