@@ -9,6 +9,7 @@
   <script src="https://cdn.jsdelivr.net/npm/planck@1.5.1/dist/planck.min.js"></script>
   <script defer src="./src/ocean.js"></script>
   <script defer src="./src/particles.js"></script>
+  <script defer src="./src/soft-matter.js"></script>
   <script defer src="./src/main.js"></script>
 </head>
 <body>
@@ -34,6 +35,7 @@
         <button class="tool spawn" data-object="ship"><span>▱</span> Barco</button>
         <button class="tool spawn" data-object="crate"><span>□</span> Caja física</button>
         <button class="tool spawn" data-object="npc"><span>♟</span> Persona</button>
+        <button class="tool spawn" data-object="soft"><span>⌘</span> Malla de resortes</button>
         <div class="separator"></div>
         <div class="panel-heading">HERRAMIENTAS</div>
         <button id="repair-btn" class="tool"><span>🔧</span> Reparar / restaurar</button>
@@ -44,6 +46,13 @@
         <button class="tool particle-tool" data-particle-tool="water"><span>💧</span> Soltar agua</button>
         <button class="tool particle-tool" data-particle-tool="off"><span>⊘</span> Desactivar emisor</button>
         <button class="tool particle-tool" data-particle-tool="clear"><span>⌫</span> Limpiar partículas</button>
+        <div class="separator"></div>
+        <div class="panel-heading">REDES DE MASA Y RESORTES</div>
+        <button class="tool matter-tool" data-matter-tool="cut"><span>╳</span> Romper conexiones</button>
+        <button class="tool matter-tool" data-matter-tool="heat"><span>♨</span> Aplicar calor</button>
+        <button class="tool matter-tool" data-matter-tool="pin"><span>⌖</span> Fijar / soltar nodo</button>
+        <label class="setting-label" for="heat-temperature">Temperatura <output id="heat-value">450 °C</output></label>
+        <input id="heat-temperature" type="range" min="20" max="900" step="10" value="450">
         <section id="ocean-controls" class="ocean-controls" hidden>
           <div class="separator"></div>
           <div class="panel-heading">HERRAMIENTAS MARINAS</div>
@@ -116,6 +125,7 @@
         <div class="panel-heading">INFORMACIÓN</div>
         <div class="stat-row"><span>Elementos</span><b id="object-count">0</b></div>
         <div class="stat-row"><span>Partículas físicas</span><b id="particle-count">0</b></div>
+        <div class="stat-row"><span>Nodos conectados</span><b id="matter-count">0</b></div>
         <div class="stat-row"><span>Motor físico</span><b id="physics-status">Cargando</b></div>
         <div class="stat-row"><span>Vista</span><b>2D lateral</b></div>
       </aside>
