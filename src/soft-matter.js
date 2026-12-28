@@ -101,7 +101,7 @@
           damping: springProps.damping,
           strength: springProps.strength * (kind === "shear" ? 0.78 : 1),
           compressionStrength: springProps.compressionStrength || springProps.strength * 2.4,
-          kind, broken: false, strain: 0, seismicFatigue: 0
+          kind, broken: false, strain: 0, seismicFatigue: 0, damage: 0, plasticOffset: 0
         };
         body.springs.push(spring);
         body.springLookup.set(this._springKey(body, a, b), spring);
@@ -135,7 +135,8 @@
       const height = (floors + 1) * 0.76;
       const cols = clamp(columns * 2 + 2, 8, 16);
       const foundationRows = 2;
-      const visibleRows = clamp(floors * 2 + 2, 8, 16);
+      // Two structural sample rows per storey preserve the full height of tall buildings.
+      const visibleRows = clamp(floors * 2 + 2, 8, 44);
       const rows = visibleRows + foundationRows;
       const spacingX = width / (cols - 1);
       const spacingY = height / (visibleRows - 1);
@@ -228,7 +229,7 @@
         node.burning = false; node.molten = false; node.debris = false;
         node.mass = node.baseMass;
       }
-      for (const spring of target.springs) { spring.broken = false; spring.strain = 0; spring.seismicFatigue = 0; }
+      for (const spring of target.springs) { spring.broken = false; spring.strain = 0; spring.seismicFatigue = 0; spring.damage = 0; spring.plasticOffset = 0; }
     }
 
     damageBodyAt(target, x, y, radius = 0.9) {
@@ -461,12 +462,14 @@
         const nx = dx / distance, ny = dy / distance;
         const springMat = spring.materialProps || body.materialProps;
         const averageTemp = (a.temp + b.temp) * 0.5;
-        const targetLength = spring.baseRest * clamp(1 + springMat.expansion * (averageTemp - 20), 0.94, 1.12);
+        const targetLength = (spring.baseRest + (spring.plasticOffset || 0)) * clamp(1 + springMat.expansion * (averageTemp - 20), 0.94, 1.12);
         const extension = distance - targetLength;
         const relativeRadialVelocity = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
         const charFactor = 1 - Math.max(a.char, b.char) * 0.76;
         const thermalFactor = averageTemp > 100 ? Math.max(0.08, 1 - (averageTemp - 100) / 1000 * 0.9) : 1;
-        const springForce = extension * spring.stiffness * 18 * charFactor * thermalFactor + relativeRadialVelocity * spring.damping * 0.85;
+        const structuralDamage = body.visual && body.visual.type === "building" ? (spring.damage || 0) : 0;
+        const remainingStiffness = 1 - structuralDamage * 0.82;
+        const springForce = extension * spring.stiffness * remainingStiffness * 18 * charFactor * thermalFactor + relativeRadialVelocity * spring.damping * 0.85;
         a.fx += nx * springForce;
         a.fy += ny * springForce;
         b.fx -= nx * springForce;
@@ -483,10 +486,11 @@
         const springMat = spring.materialProps || body.materialProps;
         const averageTemp = (a.temp + b.temp) * 0.5;
         const expansion = 1 + springMat.expansion * (averageTemp - 20);
-        const targetLength = spring.baseRest * clamp(expansion, 0.94, 1.12);
+        const targetLength = (spring.baseRest + (spring.plasticOffset || 0)) * clamp(expansion, 0.94, 1.12);
         const signedStrain = (distance - targetLength) / targetLength;
         const strain = Math.abs(signedStrain);
         spring.strain = strain;
+        const isBuilding = body.visual && body.visual.type === "building";
         const temperatureWeakening = averageTemp > 100 ? Math.max(0.08, 1 - (averageTemp - 100) / 950 * 0.9) : 1;
         const phaseWeakening = averageTemp >= springMat.melt ? 0.08 : 1;
         const charWeakening = 1 - Math.max(a.char, b.char) * 0.76;
@@ -496,16 +500,32 @@
         const seismicLoad = seismic
           ? clamp(Math.hypot(seismic.x || 0, seismic.y || 0) / 22, 0, 2)
           : 0;
-        // Repeated earthquake strain accumulates fatigue instead of requiring one extreme stretch.
+        // Repeated cyclic deformation accumulates fatigue; it is not an instant collapse switch.
         if (seismicLoad > 0 && strain > 0.025) {
           const materialFactor = spring.reinforced ? 0.58 : 1;
           spring.seismicFatigue += dt * seismicLoad * (strain - 0.025) * 1.4 * materialFactor / Math.max(1, this.iterations);
         } else {
           spring.seismicFatigue = Math.max(0, spring.seismicFatigue - dt * 0.035);
         }
-        const exceedsTension = signedStrain > spring.strength * weakening * 1.12;
-        const exceedsCompression = signedStrain < -(spring.compressionStrength || spring.strength * 2.4) * weakening * 1.12;
-        if (exceedsTension || exceedsCompression || spring.seismicFatigue >= 0.32) {
+        let tensileLimit = spring.strength * weakening * 1.12;
+        let compressionLimit = (spring.compressionStrength || spring.strength * 2.4) * weakening * 1.12;
+        if (isBuilding) {
+          // Dimensionless, game-calibrated member limits (not code-design material values).
+          tensileLimit = (spring.reinforced ? 0.24 : 0.14) * weakening;
+          compressionLimit = (spring.reinforced ? 0.20 : 0.11) * weakening;
+          const yieldLimit = spring.reinforced ? 0.065 : 0.035;
+          if (strain > yieldLimit) {
+            const overYield = strain / yieldLimit - 1;
+            spring.damage = clamp((spring.damage || 0) + dt * overYield * 0.045 / Math.max(1, this.iterations), 0, 1);
+            const permanentSet = Math.min(0.002, (strain - yieldLimit) * 0.012) * dt / Math.max(1, this.iterations);
+            spring.plasticOffset = clamp(
+              (spring.plasticOffset || 0) + Math.sign(signedStrain) * permanentSet * targetLength,
+              -targetLength * 0.08,
+              targetLength * 0.08
+            );
+          }
+        }
+        if (signedStrain > tensileLimit || signedStrain < -compressionLimit || spring.seismicFatigue >= 0.32 || (isBuilding && spring.damage >= 0.92)) {
           spring.broken = true;
           a.debris = b.debris = true;
           continue;
@@ -515,7 +535,9 @@
         const total = wa + wb;
         if (!total) continue;
         const thermalStiffness = averageTemp > 100 ? Math.max(0.08, 1 - (averageTemp - 100) / 1000 * 0.9) : 1;
-        const correction = (distance - targetLength) / distance * spring.stiffness * thermalStiffness * 0.42;
+        const structuralDamage = isBuilding ? (spring.damage || 0) : 0;
+        const effectiveStiffness = spring.stiffness * (1 - structuralDamage * 0.82);
+        const correction = (distance - targetLength) / distance * effectiveStiffness * thermalStiffness * 0.42;
         const cx = dx * correction, cy = dy * correction;
         a.x += cx * wa / total;
         a.y += cy * wa / total;
