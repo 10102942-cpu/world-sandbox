@@ -84,15 +84,19 @@
       for (let i = 0; i < count; i++) {
         const baseY = height * (0.16 + (i / Math.max(1, count - 1)) * 0.65);
         const phase = (this.time * (2.2 + i % 3 * 0.35) + i * 1.7) % 1;
-        const startX = phase * (width + 90) - 45;
+        const direction = this.windDirection < 0 ? -1 : 1;
+        const startX = direction > 0
+          ? phase * (width + 90) - 45
+          : width + 45 - phase * (width + 90);
+        const endX = startX + direction * 38;
         ctx.beginPath();
         ctx.moveTo(startX, baseY);
-        ctx.quadraticCurveTo(startX + 18, baseY - 2, startX + 38, baseY);
+        ctx.quadraticCurveTo(startX + direction * 18, baseY - 2, endX, baseY);
         ctx.stroke();
         ctx.beginPath();
-        ctx.moveTo(startX + 38, baseY);
-        ctx.lineTo(startX + 31, baseY - 3);
-        ctx.lineTo(startX + 31, baseY + 3);
+        ctx.moveTo(endX, baseY);
+        ctx.lineTo(endX - direction * 7, baseY - 3);
+        ctx.lineTo(endX - direction * 7, baseY + 3);
         ctx.closePath();
         ctx.fill();
       }
