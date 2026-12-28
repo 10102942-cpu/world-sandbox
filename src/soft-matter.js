@@ -41,6 +41,8 @@
         material: options.material || "wood",
         materialProps: mat,
         cols, rows, spacing,
+        spacingX: options.spacingX || spacing,
+        spacingY: options.spacingY || spacing,
         nodes: [], springs: [], removed: false,
         grid: [],
         springLookup: new Map(),
@@ -58,16 +60,16 @@
             continue;
           }
           const node = {
-            x: options.x + col * spacing,
-            y: options.y + row * spacing,
-            restX: options.x + col * spacing,
-            restY: options.y + row * spacing,
-            oldX: options.x + col * spacing,
-            oldY: options.y + row * spacing,
+            x: options.x + col * body.spacingX,
+            y: options.y + row * body.spacingY,
+            restX: options.x + col * body.spacingX,
+            restY: options.y + row * body.spacingY,
+            oldX: options.x + col * body.spacingX,
+            oldY: options.y + row * body.spacingY,
             vx: 0, vy: 0, fx: 0, fy: 0,
-            volume: spacing * spacing * (options.volumeScale || 1),
-            baseMass: mat.density * (spacing * spacing),
-            mass: mat.density * (spacing * spacing),
+            volume: body.spacingX * body.spacingY * (options.volumeScale || 1),
+            baseMass: mat.density * (body.spacingX * body.spacingY),
+            mass: mat.density * (body.spacingX * body.spacingY),
             temp: this.ambientTemperature,
             wetness: 0, moisture: 0, burning: false, char: 0,
             fixed: !!options.fixedBottom && row === 0, boundary: row === 0 || col === 0 || row === rows - 1 || col === cols - 1,
@@ -116,19 +118,28 @@
     }
 
     createBuildingStructure(centerX, baseY, columns = 6, floors = 7) {
-      const cols = clamp(columns + 2, 4, 12);
-      const rows = clamp(floors + 2, 4, 12);
-      const spacing = 0.76;
+      const width = (columns + 1) * 0.76;
+      const height = (floors + 1) * 0.76;
+      const cols = clamp(columns * 2 + 2, 8, 16);
+      const rows = clamp(floors * 2 + 2, 8, 16);
+      const spacingX = width / (cols - 1);
+      const spacingY = height / (rows - 1);
+      const styleIndex = Math.abs(Math.floor(centerX * 3)) % 3;
+      const palettes = [
+        ["#c5c9c6", "#aeb8b9", "#d1cec4", "#87999e"],
+        ["#d0c5b5", "#b9ad9d", "#ded6c8", "#8c9998"],
+        ["#aeb9bf", "#c4cbd0", "#929fa6", "#d9d8d0"]
+      ];
       return this.createGrid({
-        x: centerX - (cols - 1) * spacing * 0.5,
+        x: centerX - width * 0.5,
         y: baseY + 0.08,
-        cols, rows, spacing,
+        cols, rows, spacing: Math.min(spacingX, spacingY), spacingX, spacingY,
         material: "rock",
         name: "Estructura de edificio",
         fill: "rgba(150,165,169,0.08)",
         buoyancy: false,
         fixedBottom: true,
-        visual: { type: "building", palette: ["#aebbc0", "#c4c5bd", "#909fa5", "#b7b1a5"] }
+        visual: { type: "building", palette: palettes[styleIndex], styleIndex }
       });
     }
 
@@ -293,17 +304,22 @@
       const mat = body.materialProps;
       let fx = 0;
       let fy = -this.gravity * node.mass;
-      const windX = Number.isFinite(env.windX) ? env.windX : 0;
-      const windY = Number.isFinite(env.windY) ? env.windY : 0;
-      if (node.boundary && (windX || windY)) {
+      const air = typeof env.airVelocityAt === "function" ? env.airVelocityAt(node.x, node.y) : null;
+      const windX = air && Number.isFinite(air.x) ? air.x : (Number.isFinite(env.windX) ? env.windX : 0);
+      const windY = air && Number.isFinite(air.y) ? air.y : (Number.isFinite(env.windY) ? env.windY : 0);
+      if (node.boundary && (windX || windY || node.vx || node.vy)) {
         const rx = windX - node.vx, ry = windY - node.vy;
         const relativeSpeed = Math.hypot(rx, ry);
-        const dynamicPressure = relativeSpeed * relativeSpeed * 0.00012;
-        const directionScale = relativeSpeed > 0.001 ? dynamicPressure / relativeSpeed : 0;
-        fx += rx * directionScale * mat.airDrag;
-        fy += ry * directionScale * mat.airDrag;
-        // Exposed upper nodes receive a small aerodynamic lift component.
-        if (Math.abs(rx) > 0.1 && node.row === body.rows - 1) fy += rx * rx * 0.00008 * mat.airDrag;
+        const dynamicPressure = 0.5 * (env.airDensity || 1.225) * relativeSpeed * relativeSpeed;
+        const exposedArea = Math.sqrt(Math.max(0.001, node.volume)) * 0.42;
+        const drag = dynamicPressure * exposedArea * mat.airDrag * 0.12;
+        if (relativeSpeed > 0.001) {
+          fx += rx / relativeSpeed * drag;
+          fy += ry / relativeSpeed * drag;
+        }
+        if (Math.abs(rx) > 0.1 && node.row === body.rows - 1) {
+          fy += dynamicPressure * exposedArea * mat.airDrag * 0.025;
+        }
       }
       if (body.buoyancy && typeof env.waterSurfaceAt === "function") {
         const surface = env.waterSurfaceAt(node.x);
@@ -464,7 +480,15 @@
         this._accumulateSpringForces(body);
         for (const node of body.nodes) {
           if (node.removed) continue;
-          node.oldX = node.x; node.oldY = node.y;
+          if (node.fixed && body.visual && body.visual.type === "building" && env.groundMotion) {
+            const motion = env.groundMotion;
+            node.x = node.restX + (motion.x || 0);
+            node.y = node.restY + (motion.y || 0);
+            node.vx = motion.vx || 0;
+            node.vy = motion.vy || 0;
+          }
+          node.oldX = node.x - node.vx * h;
+          node.oldY = node.y - node.vy * h;
           const force = this._nodeForces(node, body, env, h);
           node.fx += force.fx; node.fy += force.fy;
           if (!node.fixed) {
@@ -474,7 +498,7 @@
             node.vy *= 0.997;
             node.x += node.vx * h;
             node.y += node.vy * h;
-          } else {
+          } else if (!env.groundMotion || !body.visual || body.visual.type !== "building") {
             node.vx = node.vy = 0;
           }
           // Ground contact uses a soft granular response for soil and rigid support for other solids.
@@ -489,7 +513,12 @@
         }
         for (let iteration = 0; iteration < this.iterations; iteration++) this._solveSprings(body, h);
         for (const node of body.nodes) {
-          if (node.fixed || node.removed) continue;
+          if (node.removed) continue;
+          if (node.fixed) {
+            node.oldX = node.x - node.vx * h;
+            node.oldY = node.y - node.vy * h;
+            continue;
+          }
           const groundY = Number.isFinite(env.groundY) ? env.groundY : -Infinity;
           if (node.y < groundY + 0.06) {
             node.y = groundY + 0.06;
