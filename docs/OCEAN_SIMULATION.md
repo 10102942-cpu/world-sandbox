@@ -15,13 +15,14 @@ The Sea scene now contains free water particles and ships whose hulls/superstruc
 | Maritime behavior | Current implementation |
 | --- | --- |
 | Ocean surface | Canvas surface driven by a procedural multi-sine wave function. |
-| Wave controls | Adjustable height and speed, sea-level control, and manual wave-maker interaction. |
+| Wave controls | Adjustable height and speed, sea-level control, manual wave-maker and tsunami event controls. |
 | Ship wakes | Moving ships create short-lived traveling wave pulses, foam accents and spray particles. |
+| Maremoto | A broad traveling crest and preceding trough advance through the sea, raise the surface and drive horizontal current into floating spring-mesh hulls. Intensity changes amplitude. |
 | Manual wave-maker | Clicking the water creates a temporary propagating wave disturbance. |
 | Marine vortex | A placed vortex applies a temporary swirling force field to nearby ships. |
 | Buoyancy | Ship nodes use per-node displaced volume, water drag and moisture; effective hull displacement is tuned separately from structural mass. |
 | Drag and current | Submerged samples apply velocity-dependent drag and a small varying current force. |
-| Wind | Configurable force and left/right direction act on exposed ship area. |
+| Wind | The global atmosphere uses air density, spatial wind/gust field and direction. Air drag affects exposed hull nodes and rigid objects; airplane lift is approximated from relative airflow and angle of attack. |
 | Flooding | Four simplified compartments per ship; a leak fills the nearest compartment. |
 | Hydrostatic pressure | Leak inflow increases with the compartment's depth below the animated surface. |
 | Flood weight | Compartment water adds a downward force at its position; bubbles mark ingress. |
