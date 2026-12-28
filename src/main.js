@@ -5,6 +5,8 @@ const toastEl = document.querySelector("#toast");
 const P = window.planck;
 const ocean = window.OceanSimulation ? new window.OceanSimulation() : null;
 const particleWorld = window.ParticleWorld ? new window.ParticleWorld() : null;
+const softMatter = window.SoftMatterWorld ? new window.SoftMatterWorld() : null;
+let activeMatterTool = null;
 let activeParticleTool = null;
 let activeSeaTool = "select";
 let selectedShipMaterial = "steel";
@@ -46,6 +48,8 @@ function updateCount() {
   document.querySelector("#object-count").textContent = entries.length;
   const particleCount = document.querySelector("#particle-count");
   if (particleCount) particleCount.textContent = particleWorld ? particleWorld.particles.length : 0;
+  const matterCount = document.querySelector("#matter-count");
+  if (matterCount) matterCount.textContent = softMatter ? softMatter.nodeCount : 0;
 }
 
 function screenToWorld(clientX, clientY) {
@@ -145,6 +149,7 @@ function buildCity() {
   makeBuilding(15.1, 4, 5);
   makeCrate(-3.5, 4.5);
   if (particleWorld) particleWorld.seedSoil(-7.5, 0, 92, "sand");
+  if (softMatter) softMatter.createSoilPatch(-11.2, 0.38, 7, 3);
 }
 
 function buildOcean() {
@@ -156,6 +161,7 @@ function buildOcean() {
     const halfSpan = Math.max(12, viewWidth / view.scale / 2);
     particleWorld.seedOcean(view.x - halfSpan, view.x + halfSpan, ocean ? ocean.seaLevel : 0, -8, x => ocean ? ocean.surfaceAt(x) : 0);
   }
+  if (softMatter) softMatter.createFloatingMesh(-7.5, 0.35);
 }
 
 function clearWorld() {
@@ -169,6 +175,7 @@ function clearWorld() {
   }
   entries = [];
   if (particleWorld) particleWorld.clear();
+  if (softMatter) softMatter.clear();
   buildingGroups = [];
   pendingImpacts = [];
   selected = null;
@@ -179,6 +186,8 @@ function clearWorld() {
 function switchWorld(type) {
   activeWorld = type;
   activeParticleTool = null;
+  activeMatterTool = null;
+  document.querySelectorAll("[data-matter-tool]").forEach(button => button.classList.remove("active"));
   particleWorld?.setEmitter(null);
   document.querySelectorAll("[data-particle-tool]").forEach(button => button.classList.remove("active"));
   clearWorld();
@@ -211,7 +220,7 @@ function switchWorld(type) {
   }
   document.querySelectorAll("[data-world]").forEach(button => button.classList.toggle("active", button.dataset.world === type));
   updateCount();
-  document.querySelector("#physics-status").textContent = "Planck.js + particles";
+  document.querySelector("#physics-status").textContent = "Planck + masa/resortes";
 }
 
 function damageBuilding(group, hit, plane) {
@@ -347,6 +356,12 @@ function spawn(type) {
     entry = makeShip(view.x, activeWorld === "ocean" ? 2.5 : 4.5);
   } else if (type === "npc") {
     entry = makeNPC(view.x, 1.2);
+  } else if (type === "soft") {
+    if (activeWorld === "ocean") softMatter.createFloatingMesh(view.x - 2, Math.max(0.2, ocean ? ocean.seaLevel - 0.1 : 0.2));
+    else softMatter.createSoilPatch(view.x - 1, 0.5, 8, 4);
+    updateCount();
+    toast(activeWorld === "ocean" ? "Casco flexible creado · partículas conectadas" : "Masa de terreno creada · red de resortes");
+    return;
   } else {
     entry = makeCrate(view.x, view.y + 3.5);
   }
@@ -603,6 +618,7 @@ function draw(time) {
   drawWater(time);
   for (const entry of entries) drawEntry(entry);
   if (particleWorld) particleWorld.draw(ctx, worldToScreen, view.scale);
+  if (softMatter) softMatter.draw(ctx, worldToScreen, view.scale);
 }
 
 function updateNPCs(dt) {
@@ -632,7 +648,14 @@ function frame(time) {
       updateNPCs(1 / 60);
       applyBuoyancy();
       world.step(1 / 60);
-      if (particleWorld) particleWorld.step(1 / 60, entries, {
+      if (softMatter) softMatter.step(1 / 60, {
+        groundY: activeWorld === "ocean" ? -8 : 0,
+        windX: activeWorld === "ocean" && ocean ? ocean.wind * ocean.windDirection * 0.055 : 0.35,
+        windY: 0,
+        waterSurfaceAt: activeWorld === "ocean" && ocean ? x => ocean.surfaceAt(x) : null,
+        waterDensity: 1
+      });
+      if (particleWorld) particleWorld.step(1 / 60, entries.concat(softMatter ? softMatter.getCollisionProxies() : []), {
         groundY: activeWorld === "ocean" ? -8 : 0,
         seabedY: activeWorld === "ocean" ? -8 : 0,
         surfaceAt: activeWorld === "ocean" && ocean ? x => ocean.surfaceAt(x) : null,
@@ -649,6 +672,10 @@ function frame(time) {
   if (particleWorld) {
     const count = document.querySelector("#particle-count");
     if (count) count.textContent = particleWorld.particles.length;
+  }
+  if (softMatter) {
+    const count = document.querySelector("#matter-count");
+    if (count) count.textContent = softMatter.nodeCount;
   }
   draw(time);
 }
@@ -688,6 +715,24 @@ canvas.addEventListener("pointerdown", event => {
   if (event.button !== 0) return;
   const point = screenToWorld(event.clientX, event.clientY);
   const hit = pickEntry(point);
+  if (activeMatterTool && softMatter) {
+    const nodeHit = softMatter.pickNode(point.x, point.y, 0.72);
+    if (activeMatterTool === "heat") {
+      const temp = Number(document.querySelector("#heat-temperature").value);
+      const count = softMatter.applyHeatAt(point.x, point.y, 1.65, temp);
+      toast(count ? "Calor aplicado a " + count + " partículas" : "Acerca la herramienta a una malla de partículas");
+    } else if (activeMatterTool === "cut") {
+      const broken = softMatter.damageAt(point.x, point.y, 0.85, 1);
+      toast(broken ? broken + " resortes desconectados" : "No hay resortes en ese punto");
+    } else if (activeMatterTool === "pin" && nodeHit) {
+      softMatter.pinNode(nodeHit.node, !nodeHit.node.fixed);
+      toast(nodeHit.node.fixed ? "Partícula fijada" : "Partícula liberada");
+    } else if (activeMatterTool === "pin") toast("Selecciona un nodo de la malla");
+    updateCount();
+    pointerState = null;
+    canvas.setPointerCapture(event.pointerId);
+    return;
+  }
   if (activeParticleTool && particleWorld) {
     particleWorld.emitAt(activeParticleTool, point.x, point.y, activeParticleTool === "water" ? 10 : 8,
       activeParticleTool === "water" ? { x: 0, y: -0.3 } : { x: 0, y: -0.8 });
@@ -702,7 +747,10 @@ canvas.addEventListener("pointerdown", event => {
     canvas.setPointerCapture(event.pointerId);
     return;
   }
-  if (hit) {
+  const nodeHit = softMatter ? softMatter.pickNode(point.x, point.y, 0.34) : null;
+  if (!hit && nodeHit) {
+    pointerState = { type: "softNode", node: nodeHit.node, lastTime: event.timeStamp };
+  } else if (hit) {
     selected = hit;
     showSelection(hit);
     if (hit.body.isDynamic()) {
@@ -734,6 +782,11 @@ canvas.addEventListener("pointermove", event => {
     view.y += dy / view.scale;
     pointerState.lastX = event.clientX;
     pointerState.lastY = event.clientY;
+  } else if (pointerState.type === "softNode") {
+    const point = screenToWorld(event.clientX, event.clientY);
+    const elapsed = Math.max(0.008, Math.min(0.08, (event.timeStamp - pointerState.lastTime) / 1000));
+    softMatter.dragNode(pointerState.node, point.x, point.y, elapsed);
+    pointerState.lastTime = event.timeStamp;
   } else if (pointerState.type === "particleEmitter") {
     const point = screenToWorld(event.clientX, event.clientY);
     const elapsed = Math.max(0.008, Math.min(0.08, (event.timeStamp - pointerState.lastTime) / 1000));
@@ -777,6 +830,15 @@ canvas.addEventListener("wheel", event => {
 }, { passive: false });
 
 document.querySelectorAll("[data-world]").forEach(button => button.addEventListener("click", () => switchWorld(button.dataset.world)));
+document.querySelectorAll("[data-matter-tool]").forEach(button => button.addEventListener("click", () => {
+  const tool = button.dataset.matterTool;
+  activeMatterTool = activeMatterTool === tool ? null : tool;
+  activeParticleTool = null;
+  particleWorld?.setEmitter(null);
+  document.querySelectorAll("[data-particle-tool]").forEach(item => item.classList.remove("active"));
+  document.querySelectorAll("[data-matter-tool]").forEach(item => item.classList.toggle("active", item.dataset.matterTool === activeMatterTool));
+  toast(activeMatterTool ? "Herramienta de materia: " + button.textContent.trim() : "Herramienta desactivada");
+}));
 document.querySelectorAll("[data-particle-tool]").forEach(button => button.addEventListener("click", () => {
   const tool = button.dataset.particleTool;
   if (tool === "clear") {
@@ -788,6 +850,8 @@ document.querySelectorAll("[data-particle-tool]").forEach(button => button.addEv
     toast("Partículas eliminadas");
     return;
   }
+  activeMatterTool = null;
+  document.querySelectorAll("[data-matter-tool]").forEach(item => item.classList.remove("active"));
   activeParticleTool = tool === "off" ? null : tool;
   if (particleWorld) particleWorld.setEmitter(activeParticleTool);
   document.querySelectorAll("[data-particle-tool]").forEach(item => item.classList.toggle("active", item === button && activeParticleTool !== null));
@@ -807,6 +871,11 @@ document.querySelector("#reset-btn").addEventListener("click", () => switchWorld
 document.querySelector("#delete-btn").addEventListener("click", removeSelected);
 document.querySelector("#repair-btn").addEventListener("click", repairBuildings);
 document.querySelectorAll("[data-sea-tool]").forEach(button => button.addEventListener("click", () => {
+  activeParticleTool = null;
+  particleWorld?.setEmitter(null);
+  document.querySelectorAll("[data-particle-tool]").forEach(item => item.classList.remove("active"));
+  activeMatterTool = null;
+  document.querySelectorAll("[data-matter-tool]").forEach(item => item.classList.remove("active"));
   activeParticleTool = null;
   particleWorld?.setEmitter(null);
   document.querySelectorAll("[data-particle-tool]").forEach(item => item.classList.remove("active"));
@@ -872,7 +941,7 @@ document.querySelector("#speed").addEventListener("input", event => {
 window.addEventListener("resize", resize);
 
 function init() {
-  if (!P || !ctx || !ocean || !particleWorld) {
+  if (!P || !ctx || !ocean || !particleWorld || !softMatter) {
     document.querySelector("#canvas-error").hidden = false;
     statusEl.innerHTML = "<i></i> Error en el motor 2D";
     return;
@@ -881,7 +950,7 @@ function init() {
   switchWorld("city");
   statusEl.classList.add("ready");
   statusEl.innerHTML = "<i></i> Motor 2D listo";
-  document.querySelector("#physics-status").textContent = "Planck.js + Ocean";
+  document.querySelector("#physics-status").textContent = "Masa-resorte + fluidos";
   document.querySelector("#pause-btn").disabled = false;
   document.querySelector("#reset-btn").disabled = false;
   requestAnimationFrame(frame);
