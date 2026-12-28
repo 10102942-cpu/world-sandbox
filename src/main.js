@@ -49,7 +49,7 @@ function updateCount() {
   const particleCount = document.querySelector("#particle-count");
   if (particleCount) particleCount.textContent = particleWorld ? particleWorld.particles.length : 0;
   const matterCount = document.querySelector("#matter-count");
-  if (matterCount) matterCount.textContent = softMatter ? softMatter.nodeCount : 0;
+  if (matterCount) matterCount.textContent = softMatter ? softMatter.bodies.reduce((sum, body) => sum + body.nodes.length, 0) + " / " + softMatter.bodies.reduce((sum, body) => sum + body.springs.length, 0) : "0 / 0";
 }
 
 function screenToWorld(clientX, clientY) {
@@ -650,7 +650,7 @@ function frame(time) {
       world.step(1 / 60);
       if (softMatter) softMatter.step(1 / 60, {
         groundY: activeWorld === "ocean" ? -8 : 0,
-        windX: activeWorld === "ocean" && ocean ? ocean.wind * ocean.windDirection * 0.055 : 0.35,
+        windX: activeWorld === "ocean" && ocean ? ocean.wind * ocean.windDirection * 0.055 : 0,
         windY: 0,
         waterSurfaceAt: activeWorld === "ocean" && ocean ? x => ocean.surfaceAt(x) : null,
         waterDensity: 1
@@ -675,7 +675,7 @@ function frame(time) {
   }
   if (softMatter) {
     const count = document.querySelector("#matter-count");
-    if (count) count.textContent = softMatter.nodeCount;
+    if (count) count.textContent = softMatter.bodies.reduce((sum, body) => sum + body.nodes.length, 0) + " / " + softMatter.bodies.reduce((sum, body) => sum + body.springs.length, 0);
   }
   draw(time);
 }
@@ -932,6 +932,9 @@ document.querySelector("#rain").addEventListener("input", event => {
   if (ocean) { ocean.configure({ rain: value }); ocean.weather = "custom"; }
   document.querySelector("#rain-value").textContent = Math.round(value * 100) + "%";
   weatherSelect.value = "custom";
+});
+document.querySelector("#heat-temperature").addEventListener("input", event => {
+  document.querySelector("#heat-value").textContent = event.target.value + " °C";
 });
 document.querySelector("#speed").addEventListener("input", event => {
   speed = Number(event.target.value);
