@@ -141,12 +141,14 @@
       const spacingX = width / (cols - 1);
       const spacingY = height / (visibleRows - 1);
       const foundationDepth = foundationRows * spacingY;
-      const frameCols = [...new Set([
-        0,
-        Math.round((cols - 1) / 3),
-        Math.round((cols - 1) * 2 / 3),
-        cols - 1
-      ])];
+      const frameCols = columns <= 3
+        ? Array.from({ length: cols }, (_, index) => index)
+        : [...new Set([
+            0,
+            Math.round((cols - 1) / 3),
+            Math.round((cols - 1) * 2 / 3),
+            cols - 1
+          ])];
       const beamRows = new Set(
         Array.from({ length: floors + 1 }, (_, floor) => foundationRows + floor * 2)
       );
@@ -477,7 +479,7 @@
       }
     }
 
-    _solveSprings(body, dt, env = {}) {
+    _solveSprings(body, dt, env = {}, solverIterations = this.iterations) {
       for (const spring of body.springs) {
         if (spring.broken) continue;
         const a = spring.a, b = spring.b;
@@ -503,7 +505,7 @@
         // Repeated cyclic deformation accumulates fatigue; it is not an instant collapse switch.
         if (seismicLoad > 0 && strain > 0.025) {
           const materialFactor = spring.reinforced ? 0.58 : 1;
-          spring.seismicFatigue += dt * seismicLoad * (strain - 0.025) * 1.4 * materialFactor / Math.max(1, this.iterations);
+          spring.seismicFatigue += dt * seismicLoad * (strain - 0.025) * 1.4 * materialFactor / Math.max(1, solverIterations);
         } else {
           spring.seismicFatigue = Math.max(0, spring.seismicFatigue - dt * 0.035);
         }
@@ -516,8 +518,8 @@
           const yieldLimit = spring.reinforced ? 0.065 : 0.035;
           if (strain > yieldLimit) {
             const overYield = strain / yieldLimit - 1;
-            spring.damage = clamp((spring.damage || 0) + dt * overYield * 0.045 / Math.max(1, this.iterations), 0, 1);
-            const permanentSet = Math.min(0.002, (strain - yieldLimit) * 0.012) * dt / Math.max(1, this.iterations);
+            spring.damage = clamp((spring.damage || 0) + dt * overYield * 0.045 / Math.max(1, solverIterations), 0, 1);
+            const permanentSet = Math.min(0.002, (strain - yieldLimit) * 0.012) * dt / Math.max(1, solverIterations);
             spring.plasticOffset = clamp(
               (spring.plasticOffset || 0) + Math.sign(signedStrain) * permanentSet * targetLength,
               -targetLength * 0.08,
@@ -615,7 +617,14 @@
           nodeTotal++;
           if (node.temp > 100) hotTotal++;
         }
-        for (let iteration = 0; iteration < this.iterations; iteration++) this._solveSprings(body, h, env);
+        // Tall meshes need more constraint passes so gravity is transmitted
+        // through the full height instead of accumulating as numerical sag.
+        const solverIterations = body.visual && body.visual.type === "building" && body.rows >= 40
+          ? 64
+          : this.iterations;
+        for (let iteration = 0; iteration < solverIterations; iteration++) {
+          this._solveSprings(body, h, env, solverIterations);
+        }
         for (const node of body.nodes) {
           if (node.removed) continue;
           if (node.fixed) continue;
