@@ -7,6 +7,7 @@
   <title>WORLD SANDBOX</title>
   <link rel="stylesheet" href="./style.css">
   <script src="https://cdn.jsdelivr.net/npm/planck@1.5.1/dist/planck.min.js"></script>
+  <script defer src="./src/ocean.js"></script>
   <script defer src="./src/main.js"></script>
 </head>
 <body>
@@ -34,7 +35,32 @@
         <button class="tool spawn" data-object="npc"><span>♟</span> Persona</button>
         <div class="separator"></div>
         <div class="panel-heading">HERRAMIENTAS</div>
-        <button id="repair-btn" class="tool"><span>🔧</span> Reparar edificios</button>
+        <button id="repair-btn" class="tool"><span>🔧</span> Reparar / restaurar</button>
+        <section id="ocean-controls" class="ocean-controls" hidden>
+          <div class="separator"></div>
+          <div class="panel-heading">HERRAMIENTAS MARINAS</div>
+          <button class="tool sea-tool active" data-sea-tool="select"><span>⌖</span> Seleccionar / mover</button>
+          <button class="tool sea-tool" data-sea-tool="leak"><span>◉</span> Abrir vía de agua</button>
+          <button class="tool sea-tool" data-sea-tool="pump"><span>↥</span> Bombear compartimentos</button>
+          <button class="tool sea-tool" data-sea-tool="patch"><span>✚</span> Sellar casco</button>
+          <button class="tool sea-tool" data-sea-tool="wave"><span>〰</span> Generar ola</button>
+          <div class="separator"></div>
+          <div class="panel-heading">CONDICIONES DEL MAR</div>
+          <label class="setting-label" for="weather">Clima</label>
+          <select id="weather" class="sea-select">
+            <option value="calm">Calma</option>
+            <option value="breezy">Ventoso</option>
+            <option value="storm">Tormenta</option>
+          </select>
+          <label class="setting-label" for="wave-height">Altura de olas <output id="wave-value">0.32</output></label>
+          <input id="wave-height" type="range" min="0" max="1.8" step="0.02" value="0.32">
+          <label class="setting-label" for="wind">Viento <output id="wind-value">2</output></label>
+          <input id="wind" type="range" min="0" max="30" step="1" value="2">
+          <label class="setting-label" for="rain">Lluvia <output id="rain-value">0%</output></label>
+          <input id="rain" type="range" min="0" max="1" step="0.05" value="0">
+          <div class="sea-readout"><span>Agua a bordo</span><b id="flood-readout">0%</b></div>
+          <p class="hint">Selecciona una herramienta y haz clic en un barco o en el agua. Las vías de agua llenan compartimentos; el bombeo reduce el agua acumulada.</p>
+        </section>
         <label class="setting-label" for="speed">Velocidad <output id="speed-value">1.0×</output></label>
         <input id="speed" type="range" min="0" max="2.5" step="0.25" value="1">
         <p class="hint">Arrastra un objeto dinámico y suéltalo para impulsarlo. Arrastra el fondo para mover la cámara. Usa la rueda para zoom.</p>
