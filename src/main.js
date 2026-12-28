@@ -726,7 +726,7 @@ function triggerTsunami() {
   const intensity = readDisasterIntensity();
   const originX = view.x - Math.max(18, viewWidth / view.scale * 0.72);
   const event = ocean.triggerTsunami(originX, 0.75 + intensity * 2.75, 1);
-  toast("Maremoto generado · ola de " + event.amplitude.toFixed(1) + " m avanzando hacia la costa");
+  toast("Maremoto generado · ola de " + event.amplitude.toFixed(1) + " m avanzando por el mar");
 }
 
 function updateNPCs(dt) {
