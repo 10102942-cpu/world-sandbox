@@ -180,6 +180,9 @@ function switchWorld(type) {
     ocean.time = 0;
     ocean.wakes = [];
     ocean.bubbles = [];
+    ocean.vortices = [];
+    ocean.spray = [];
+    ocean.silt = [];
   }
   document.querySelector("#ocean-controls").hidden = type !== "ocean";
   if (type === "city") {
@@ -514,6 +517,16 @@ function drawEntry(entry) {
           ctx.beginPath(); ctx.arc(cx, h * 0.19, Math.max(2, view.scale * 0.07), 0, Math.PI * 2); ctx.fill();
         }
       }
+      if (entry.rustFactor > 0) {
+        const rustAlpha = entry.rustFactor * 0.34;
+        ctx.fillStyle = `rgba(153,91,52,${rustAlpha})`;
+        for (let i = 0; i < 7; i++) {
+          const rx = -w * 0.34 + i * w * 0.105;
+          ctx.beginPath(); ctx.ellipse(rx, h * (0.12 + (i % 2) * 0.035), w * 0.035, h * 0.018, 0, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.fillStyle = `rgba(76,115,78,${rustAlpha * 0.65})`;
+        ctx.fillRect(-w * 0.32, h * 0.245, w * 0.62, h * 0.025);
+      }
     }
   } else if (entry.kind === "npc") {
     ctx.fillStyle = "#354b5e";
@@ -617,6 +630,11 @@ function useSeaTool(point, hit) {
   if (activeSeaTool === "wave") {
     ocean.addWave(point.x, Math.max(0.35, ocean.waveHeight * 1.5));
     toast("Ola interactiva generada");
+    return;
+  }
+  if (activeSeaTool === "vortex") {
+    ocean.addVortex(point.x, point.y, 14);
+    toast("Vórtice marino generado");
     return;
   }
   if (!hit || hit.kind !== "ship") {
