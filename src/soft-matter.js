@@ -42,6 +42,9 @@
         materialProps: mat,
         cols, rows, spacing,
         nodes: [], springs: [], removed: false,
+        grid: [],
+        springLookup: new Map(),
+        visual: options.visual || null,
         fill: options.fill || "rgba(129,158,166,0.12)",
         isTerrain: !!options.isTerrain,
         buoyancy: options.buoyancy !== false
@@ -57,6 +60,8 @@
           const node = {
             x: options.x + col * spacing,
             y: options.y + row * spacing,
+            restX: options.x + col * spacing,
+            restY: options.y + row * spacing,
             oldX: options.x + col * spacing,
             oldY: options.y + row * spacing,
             vx: 0, vy: 0, fx: 0, fy: 0,
@@ -65,7 +70,7 @@
             mass: mat.density * (spacing * spacing),
             temp: this.ambientTemperature,
             wetness: 0, moisture: 0, burning: false, char: 0,
-            fixed: false, boundary: row === 0 || col === 0 || row === rows - 1 || col === cols - 1,
+            fixed: !!options.fixedBottom && row === 0, boundary: row === 0 || col === 0 || row === rows - 1 || col === cols - 1,
             row, col, body, removed: false
           };
           grid[row][col] = node;
@@ -76,13 +81,15 @@
         if (!a || !b) return;
         const dx = b.x - a.x, dy = b.y - a.y;
         const rest = Math.hypot(dx, dy);
-        body.springs.push({
+        const spring = {
           a, b, rest, baseRest: rest,
           stiffness: clamp(mat.stiffness * factor, 0.03, 1),
           damping: mat.damping,
           strength: mat.strength * (kind === "shear" ? 0.78 : 1),
           kind, broken: false, strain: 0
-        });
+        };
+        body.springs.push(spring);
+        body.springLookup.set(this._springKey(body, a, b), spring);
       };
       for (let row = 0; row < rows; row++) {
         for (let col = 0; col < cols; col++) {
@@ -96,9 +103,93 @@
           addSpring(node, grid[row + 2] && grid[row + 2][col], 0.18, "bend");
         }
       }
+      body.grid = grid;
       this.bodies.push(body);
       this.nodeCount += body.nodes.length;
       return body;
+    }
+
+    _springKey(body, a, b) {
+      const ia = a.row * body.cols + a.col;
+      const ib = b.row * body.cols + b.col;
+      return ia < ib ? ia + ":" + ib : ib + ":" + ia;
+    }
+
+    createBuildingStructure(centerX, baseY, columns = 6, floors = 7) {
+      const cols = clamp(columns + 2, 4, 12);
+      const rows = clamp(floors + 2, 4, 12);
+      const spacing = 0.76;
+      return this.createGrid({
+        x: centerX - (cols - 1) * spacing * 0.5,
+        y: baseY + 0.08,
+        cols, rows, spacing,
+        material: "rock",
+        name: "Estructura de edificio",
+        fill: "rgba(150,165,169,0.08)",
+        buoyancy: false,
+        fixedBottom: true,
+        visual: { type: "building", palette: ["#aebbc0", "#c4c5bd", "#909fa5", "#b7b1a5"] }
+      });
+    }
+
+    createShipStructure(centerX, baseY, material = "steel") {
+      const cols = 14, rows = 6, spacing = 0.42;
+      const halfWidths = [4.5, 5.5, 6.5, 6.5, 3.5, 3.5];
+      return this.createGrid({
+        x: centerX - (cols - 1) * spacing * 0.5,
+        y: baseY,
+        cols, rows, spacing,
+        material: material === "wood" ? "wood" : "steel",
+        name: "Estructura de barco",
+        fill: "rgba(95,132,151,0.10)",
+        buoyancy: true,
+        mask: (row, col) => Math.abs(col - (cols - 1) * 0.5) <= halfWidths[row],
+        visual: { type: "ship", hull: material === "wood" ? "#704b35" : "#344f65", deck: "#b6aa8e", cabin: "#e3dfd1", trim: material === "wood" ? "#d2a16d" : "#a94f43" }
+      });
+    }
+
+    removeBody(target) {
+      if (!target || target.removed) return false;
+      target.removed = true;
+      this.nodeCount = Math.max(0, this.nodeCount - target.nodes.length);
+      return true;
+    }
+
+    translateBody(target, dx, dy, dt = 1 / 60) {
+      if (!target || target.removed) return;
+      const invDt = 1 / Math.max(0.008, dt);
+      for (const node of target.nodes) {
+        node.x += dx; node.y += dy;
+        node.oldX += dx; node.oldY += dy;
+        node.vx = clamp(dx * invDt, -24, 24);
+        node.vy = clamp(dy * invDt, -24, 24);
+      }
+    }
+
+    repairBody(target) {
+      if (!target || target.removed) return;
+      for (const node of target.nodes) {
+        node.x = node.restX; node.y = node.restY;
+        node.oldX = node.restX; node.oldY = node.restY;
+        node.vx = node.vy = 0;
+        node.temp = this.ambientTemperature;
+        node.wetness = node.moisture = node.char = 0;
+        node.burning = false; node.molten = false;
+        node.mass = node.baseMass;
+      }
+      for (const spring of target.springs) { spring.broken = false; spring.strain = 0; }
+    }
+
+    damageBodyAt(target, x, y, radius = 0.9) {
+      if (!target || target.removed) return 0;
+      let broken = 0;
+      for (const spring of target.springs) {
+        if (spring.broken) continue;
+        const mx = (spring.a.x + spring.b.x) * 0.5;
+        const my = (spring.a.y + spring.b.y) * 0.5;
+        if (Math.hypot(mx - x, my - y) <= radius) { spring.broken = true; broken++; }
+      }
+      return broken;
     }
 
     createSoilPatch(x, y, cols = 8, rows = 4) {
@@ -236,7 +327,7 @@
       if (!colliders || !colliders.length) return;
       const radius = 0.07;
       for (const entry of colliders) {
-        if (!entry || entry.removed || !entry.body || entry.kind === "softBody") continue;
+        if (!entry || entry.removed || !entry.body || entry.kind === "softBody" || entry.softBody) continue;
         const body = entry.body;
         const center = body.getPosition();
         const angle = body.getAngle ? body.getAngle() : 0;
@@ -426,43 +517,103 @@
       return proxies;
     }
 
-    draw(ctx, worldToScreen, scale) {
+    draw(ctx, worldToScreen, scale, debugVisible = false) {
       for (const body of this.bodies) {
         if (body.removed || !body.nodes.length) continue;
-        const index = (row, col) => body.nodes.find(node => node.row === row && node.col === col);
         ctx.save();
-        // Fill each intact cell as two triangles, so torn springs reveal holes.
-        ctx.fillStyle = body.fill;
-        for (let row = 0; row < body.rows - 1; row++) {
-          for (let col = 0; col < body.cols - 1; col++) {
-            const a = index(row, col), b = index(row, col + 1), c = index(row + 1, col), d = index(row + 1, col + 1);
-            if (!a || !b || !c || !d) continue;
-            const intact = body.springs.some(s => !s.broken && ((s.a === a && s.b === d) || (s.a === d && s.b === a)));
-            if (!intact) continue;
-            const pa = worldToScreen(a.x, a.y), pb = worldToScreen(b.x, b.y), pc = worldToScreen(c.x, c.y), pd = worldToScreen(d.x, d.y);
-            ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.lineTo(pd.x, pd.y); ctx.closePath(); ctx.fill();
-            ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pd.x, pd.y); ctx.lineTo(pc.x, pc.y); ctx.closePath(); ctx.fill();
+        if (body.visual) this._drawStructuralSkin(ctx, body, worldToScreen);
+        else {
+          ctx.fillStyle = body.fill;
+          for (let row = 0; row < body.rows - 1; row++) {
+            for (let col = 0; col < body.cols - 1; col++) {
+              const a = body.grid[row] && body.grid[row][col];
+              const b = body.grid[row] && body.grid[row][col + 1];
+              const c = body.grid[row + 1] && body.grid[row + 1][col];
+              const d = body.grid[row + 1] && body.grid[row + 1][col + 1];
+              if (!a || !b || !c || !d || !this._cellIntact(body, a, b, c, d)) continue;
+              const pa = worldToScreen(a.x, a.y), pb = worldToScreen(b.x, b.y), pc = worldToScreen(c.x, c.y), pd = worldToScreen(d.x, d.y);
+              ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.lineTo(pd.x, pd.y); ctx.lineTo(pc.x, pc.y); ctx.closePath(); ctx.fill();
+            }
           }
         }
-        for (const spring of body.springs) {
-          if (spring.broken) continue;
-          const a = worldToScreen(spring.a.x, spring.a.y);
-          const b = worldToScreen(spring.b.x, spring.b.y);
-          ctx.strokeStyle = spring.kind === "bend" ? "rgba(182,207,211,0.35)" : spring.kind === "shear" ? "rgba(184,207,205,0.62)" : body.materialProps.color;
-          ctx.lineWidth = spring.kind === "structural" ? 2.1 : 1;
-          ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
-        }
-        for (const node of body.nodes) {
-          const p = worldToScreen(node.x, node.y);
-          ctx.fillStyle = node.burning ? "#ff8a45" : node.temp > 120 ? "#eea05b" : body.materialProps.color;
-          ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(1.8, scale * 0.055), 0, Math.PI * 2); ctx.fill();
-          if (node.wetness > 0.45) {
-            ctx.strokeStyle = "rgba(111,211,231,0.7)";
-            ctx.lineWidth = 1;
-            ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(2.5, scale * 0.085), 0, Math.PI * 2); ctx.stroke();
+        if (debugVisible) {
+          for (const spring of body.springs) {
+            if (spring.broken) continue;
+            const a = worldToScreen(spring.a.x, spring.a.y);
+            const b = worldToScreen(spring.b.x, spring.b.y);
+            ctx.strokeStyle = spring.kind === "bend" ? "rgba(182,207,211,0.42)" : spring.kind === "shear" ? "rgba(184,207,205,0.74)" : "#f4d18c";
+            ctx.lineWidth = spring.kind === "structural" ? 1.8 : 1;
+            ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+          }
+          for (const node of body.nodes) {
+            const p = worldToScreen(node.x, node.y);
+            ctx.fillStyle = node.burning ? "#ff8a45" : node.temp > 120 ? "#eea05b" : "#f5e2b2";
+            ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(1.8, scale * 0.06), 0, Math.PI * 2); ctx.fill();
+            if (node.wetness > 0.45) {
+              ctx.strokeStyle = "rgba(111,211,231,0.85)";
+              ctx.lineWidth = 1;
+              ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(2.5, scale * 0.09), 0, Math.PI * 2); ctx.stroke();
+            }
           }
         }
         ctx.restore();
+      }
+    }
+
+    _cellIntact(body, a, b, c, d) {
+      const links = [
+        body.springLookup.get(this._springKey(body, a, b)),
+        body.springLookup.get(this._springKey(body, a, c)),
+        body.springLookup.get(this._springKey(body, b, d)),
+        body.springLookup.get(this._springKey(body, c, d)),
+        body.springLookup.get(this._springKey(body, a, d))
+      ];
+      return links.every(link => link && !link.broken);
+    }
+
+    _drawStructuralSkin(ctx, body, worldToScreen) {
+      const visual = body.visual;
+      for (let row = 0; row < body.rows - 1; row++) {
+        for (let col = 0; col < body.cols - 1; col++) {
+          const a = body.grid[row] && body.grid[row][col];
+          const b = body.grid[row] && body.grid[row][col + 1];
+          const c = body.grid[row + 1] && body.grid[row + 1][col];
+          const d = body.grid[row + 1] && body.grid[row + 1][col + 1];
+          if (!a || !b || !c || !d || !this._cellIntact(body, a, b, c, d)) continue;
+          const pa = worldToScreen(a.x, a.y), pb = worldToScreen(b.x, b.y), pc = worldToScreen(c.x, c.y), pd = worldToScreen(d.x, d.y);
+          let color = body.materialProps.color;
+          if (visual.type === "building") {
+            color = visual.palette[(row * 3 + col) % visual.palette.length];
+            const averageChar = (a.char + b.char + c.char + d.char) * 0.25;
+            if (averageChar > 0.05) color = "#66534b";
+          } else if (visual.type === "ship") {
+            color = row < 3 ? visual.hull : row === 3 ? visual.deck : visual.cabin;
+            if ((a.char + b.char + c.char + d.char) > 0.5) color = "#493b34";
+          }
+          ctx.fillStyle = color;
+          ctx.strokeStyle = visual.type === "ship" ? visual.trim || "#263c4b" : "rgba(45,60,67,0.5)";
+          ctx.lineWidth = 0.8;
+          ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.lineTo(pd.x, pd.y); ctx.lineTo(pc.x, pc.y); ctx.closePath(); ctx.fill(); ctx.stroke();
+
+          if (visual.type === "building" && row > 0 && (row + col) % 2 === 0) {
+            const wx = (pa.x + pb.x + pc.x + pd.x) * 0.25;
+            const wy = (pa.y + pb.y + pc.y + pd.y) * 0.25;
+            const ww = Math.max(3, Math.abs(pb.x - pa.x) * 0.27);
+            const wh = Math.max(4, Math.abs(pc.y - pa.y) * 0.46);
+            ctx.fillStyle = "rgba(48,77,93,0.9)";
+            ctx.fillRect(wx - ww * 0.5, wy - wh * 0.5, ww, wh);
+            ctx.fillStyle = "rgba(180,222,235,0.8)";
+            ctx.fillRect(wx - ww * 0.38, wy - wh * 0.36, ww * 0.28, wh * 0.7);
+            ctx.fillRect(wx + ww * 0.1, wy - wh * 0.36, ww * 0.28, wh * 0.7);
+          } else if (visual.type === "ship" && row >= 4 && col % 2 === 0) {
+            const wx = (pa.x + pb.x + pc.x + pd.x) * 0.25;
+            const wy = (pa.y + pb.y + pc.y + pd.y) * 0.25;
+            const ww = Math.max(3, Math.abs(pb.x - pa.x) * 0.27);
+            const wh = Math.max(3, Math.abs(pc.y - pa.y) * 0.2);
+            ctx.fillStyle = "rgba(52,102,126,0.9)";
+            ctx.fillRect(wx - ww * 0.5, wy - wh * 0.5, ww, wh);
+          }
+        }
       }
     }
   }
