@@ -232,6 +232,43 @@
       return { fx, fy };
     }
 
+    _collideRigidBodies(node, colliders) {
+      if (!colliders || !colliders.length) return;
+      const radius = 0.07;
+      for (const entry of colliders) {
+        if (!entry || entry.removed || !entry.body || entry.kind === "softBody") continue;
+        const body = entry.body;
+        const center = body.getPosition();
+        const angle = body.getAngle ? body.getAngle() : 0;
+        const cos = Math.cos(angle), sin = Math.sin(angle);
+        const dx = node.x - center.x, dy = node.y - center.y;
+        let lx = dx * cos + dy * sin;
+        let ly = -dx * sin + dy * cos;
+        const halfW = (entry.width || 0.4) * 0.5 + radius;
+        const halfH = (entry.height || 0.4) * 0.5 + radius;
+        if (Math.abs(lx) > halfW || Math.abs(ly) > halfH) continue;
+        const overlapX = halfW - Math.abs(lx);
+        const overlapY = halfH - Math.abs(ly);
+        let nx = 0, ny = 0;
+        if (overlapX < overlapY) {
+          nx = lx < 0 ? -1 : 1;
+          lx = nx * halfW;
+          node.vx *= 0.72;
+        } else {
+          ny = ly < 0 ? -1 : 1;
+          ly = ny * halfH;
+          node.vy *= 0.42;
+        }
+        node.x = center.x + cos * lx - sin * ly;
+        node.y = center.y + sin * lx + cos * ly;
+        if (body.isDynamic && body.isDynamic() && body.applyForce) {
+          const force = Math.min(1.5, Math.hypot(node.vx, node.vy) * node.mass * 0.12);
+          const point = body.getWorldPoint ? body.getWorldPoint({ x: lx, y: ly }) : center;
+          body.applyForce(Vec2(-nx * force, -ny * force), point, true);
+        }
+      }
+    }
+
     _stepThermal(body, dt, env) {
       const mat = body.materialProps;
       const heatDelta = new Map();
@@ -362,6 +399,7 @@
             if (node.vy < 0) node.vy *= body.isTerrain ? -0.02 : -0.06;
             node.x = clamp(node.x, -300, 300);
           }
+          this._collideRigidBodies(node, env.colliders);
           node.vx = (node.x - node.oldX) / h;
           node.vy = (node.y - node.oldY) / h;
           node.vx = clamp(node.vx, -36, 36);
@@ -427,6 +465,7 @@
     }
   }
 
+  const Vec2 = (x, y) => ({ x, y });
   window.SoftMatterWorld = SoftMatterWorld;
   window.SoftMatterMaterials = MATERIALS;
 })();
