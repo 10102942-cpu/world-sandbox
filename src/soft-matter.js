@@ -549,8 +549,7 @@
           if (!node.fixed) {
             node.vx += node.fx / Math.max(0.02, node.mass) * h;
             node.vy += node.fy / Math.max(0.02, node.mass) * h;
-            node.vx *= 0.997;
-            node.vy *= 0.997;
+            // Gravity is integrated directly; air resistance is applied by aerodynamic forces, not a constant per-frame speed loss.
             node.x += node.vx * h;
             node.y += node.vy * h;
           } else if (!env.groundMotion || !body.visual || body.visual.type !== "building") {
