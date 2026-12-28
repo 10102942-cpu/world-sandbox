@@ -4,6 +4,8 @@ A browser-based 2D physics sandbox for experimenting with deformable matter, wat
 
 ## Current prototype (0.4.0)
 
+Technical notes: [mass-spring and multiphysics engine](docs/MASS_SPRING_ENGINE.md) · [maritime simulation](docs/OCEAN_SIMULATION.md).
+
 ### Multiphysics core
 - Planck.js rigid-body physics for conventional objects.
 - A separate mass-spring-damper solver for deformable solids.
