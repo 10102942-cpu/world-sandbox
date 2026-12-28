@@ -1,40 +1,46 @@
 # WORLD SANDBOX
 
-A browser-based 3D physics sandbox for experimenting with cities, buildings, ships, aircraft, NPCs and environmental simulations.
+A browser-based 2D physics sandbox for experimenting with destructible buildings, ships, aircraft, people and environmental simulations.
 
-## Current prototype (0.1.0)
+## Current prototype (0.2.0)
 
-- Three.js 3D scene with a city and ocean environment.
-- Rapier 3D physics engine.
-- Orbit camera and zoom controls.
-- Selectable scene objects and inspector panel.
-- Spawn test buildings, aircraft, ships and dynamic crates.
+- 2D side-view rendering with HTML Canvas.
+- Planck.js physics engine (Box2D-style rigid bodies, collision handling and forces).
+- City and ocean test scenes.
+- Modular buildings made from separate physical pieces.
+- Basic structural damage: aircraft collisions can release nearby building pieces into the simulation.
+- Basic building repair: restore building pieces to their original positions.
+- Select, drag and release dynamic objects to interact with the sandbox.
+- Test aircraft, ships, crates and simple walking NPCs.
+- Experimental ship buoyancy in the ocean scene.
 - Pause, reset and simulation speed controls.
 
 ## Run
 
-The project uses browser ES modules and CDN dependencies. Serve the files through a web server or deploy to GitHub Pages. Opening `index.html` directly as a file may block module loading.
+The project uses browser scripts and a CDN dependency. Open it through GitHub Pages or another web server. Opening `index.html` directly as a local file may block external scripts or modules.
 
 ## Controls
 
-- Left mouse drag: orbit camera.
+- Drag a dynamic object and release it to move and impart motion.
+- Drag empty space to pan the camera.
 - Mouse wheel: zoom.
 - Click an object: select and inspect.
-- Toolbar: switch environment and add objects.
+- Toolbar: switch between city/ocean, add objects, repair buildings, pause and reset.
 
 ## Technology
 
-- Three.js
-- Rapier 3D
-- JavaScript, HTML and CSS
+- Planck.js 1.5.1 for 2D physics.
+- HTML Canvas for rendering.
+- JavaScript, HTML and CSS.
 
 ## Roadmap
 
-1. Improve physics and object interaction.
-2. Add buoyancy, ship compartments and flooding.
-3. Add modular buildings and structural damage.
-4. Add NPC navigation and routines.
-5. Add weather, fire and environmental events.
-6. Add world editor and save/load support.
+1. Improve structural connections, breakage and debris behavior.
+2. Add ship compartments, flooding and more accurate buoyancy.
+3. Add material properties, cutting, heat and fire simulation.
+4. Expand NPC navigation, routines, evacuation and interactions.
+5. Add waves, rain, wind and other environmental events.
+6. Build a full editor for ships, buildings and custom objects.
+7. Add save/load support for worlds and creations.
 
-This is an early prototype. Advanced destruction, realistic fluid simulation and NPC behavior are planned features, not implemented yet.
+This is an early prototype. Structural damage, buoyancy and NPC behavior are foundational experiments; advanced destruction, fluid simulation, detailed NPC routines and the full editor are not implemented yet.
