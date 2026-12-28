@@ -1,6 +1,8 @@
 /* WORLD SANDBOX · Ocean simulation layer
    Lightweight 2D approximation designed for Planck.js and Canvas. */
 (() => {
+  const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
+
   class OceanSimulation {
     constructor() {
       this.time = 0;
