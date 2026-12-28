@@ -2,7 +2,7 @@
 
 A browser-based 2D physics sandbox for experimenting with deformable matter, water, soil, ships, buildings, aircraft, people and environmental simulations.
 
-## Current prototype (1.1.0)
+## Current prototype (1.1.1)
 
 Technical notes: [mass-spring and multiphysics engine](docs/MASS_SPRING_ENGINE.md) · [maritime simulation](docs/OCEAN_SIMULATION.md).
 
@@ -24,7 +24,7 @@ Technical notes: [mass-spring and multiphysics engine](docs/MASS_SPRING_ENGINE.m
 - A connected cohesive soil patch in the city scene.
 - Ships and buildings are composed of connected mass nodes and springs; their visible hull/facade is a separate skin that follows the deforming structure.
 - Buildings have a denser concrete structural grid, two buried foundation rows and a four-axis internal steel frame. Footing rows receive distributed ground support and friction; there are no permanent fixed points holding the whole structure above the terrain. Steel columns, floor beams and footing ties remain hidden until structure debug is enabled.
-- Earthquake loads act throughout a building's mass as inertial forces, with a height-dependent response approximation. The solver includes geometric deformation, member stiffness loss, residual set, cyclic fatigue and gravity-driven settling after damage. Tall-building meshes now retain their requested storey count instead of truncating at 16 visible rows.
+- Earthquake loads act throughout a building's mass as inertial forces, with a height-dependent response approximation. The solver includes geometric deformation, member stiffness loss, residual set, cyclic fatigue and gravity-driven settling after damage. Building foundations now contact the ground without an artificial upward offset; tall-building meshes retain their complete storey count and use additional constraint-solver passes to control numerical sag.
 - Concrete facades have procedural window frames/reflections, floor bands, entrances, vertical facade piers, occasional balconies and roof parapets/fixtures.
 - A Chromebook-oriented budget of up to 700 free particles and 640 connected solid nodes.
 
