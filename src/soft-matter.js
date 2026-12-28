@@ -4,7 +4,8 @@
   const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
   const MATERIALS = {
     wood: { color: "#956b45", density: 0.72, stiffness: 0.82, strength: 0.42, damping: 0.075, conductivity: 0.045, heatCapacity: 0.85, expansion: 0.000035, ignition: 285, melt: 900, permeability: 0.035, airDrag: 0.09, waterDrag: 1.35 },
-    steel: { color: "#7c9aaa", density: 1.8, stiffness: 0.98, strength: 0.95, damping: 0.095, conductivity: 0.24, heatCapacity: 0.52, expansion: 0.000012, ignition: Infinity, melt: 1450, permeability: 0, airDrag: 0.08, waterDrag: 1.6 },
+    steel: { color: "#7c9aaa", density: 1.8, stiffness: 0.98, strength: 0.95, compressionStrength: 2.8, damping: 0.095, conductivity: 0.24, heatCapacity: 0.52, expansion: 0.000012, ignition: Infinity, melt: 1450, permeability: 0, airDrag: 0.08, waterDrag: 1.6 },
+    concrete: { color: "#aeb4b2", density: 2.25, stiffness: 0.9, strength: 0.52, compressionStrength: 2.0, damping: 0.16, conductivity: 0.095, heatCapacity: 0.88, expansion: 0.00001, ignition: Infinity, melt: 1350, permeability: 0.012, airDrag: 0.065, waterDrag: 1.65 },
     soil: { color: "#967452", density: 1.24, stiffness: 0.82, strength: 0.62, damping: 0.12, conductivity: 0.065, heatCapacity: 1.15, expansion: 0.00002, ignition: Infinity, melt: 1200, permeability: 0.62, airDrag: 0.16, waterDrag: 1.8 },
     rock: { color: "#92918a", density: 1.55, stiffness: 0.92, strength: 0.85, damping: 0.13, conductivity: 0.11, heatCapacity: 0.76, expansion: 0.000009, ignition: Infinity, melt: 1250, permeability: 0.025, airDrag: 0.06, waterDrag: 1.7 },
     sand: { color: "#d5b778", density: 0.86, stiffness: 0.24, strength: 0.095, damping: 0.28, conductivity: 0.055, heatCapacity: 0.92, expansion: 0.000025, ignition: Infinity, melt: 1500, permeability: 0.82, airDrag: 0.22, waterDrag: 1.6 },
@@ -31,7 +32,7 @@
 
     createGrid(options = {}) {
       const cols = clamp(Math.floor(options.cols || 8), 2, 28);
-      const rows = clamp(Math.floor(options.rows || 4), 2, 16);
+      const rows = clamp(Math.floor(options.rows || 4), 2, 20);
       if (this.nodeCount + cols * rows > this.maxNodes) return null;
       const mat = MATERIALS[options.material || "wood"] || MATERIALS.wood;
       const spacing = options.spacing || 0.38;
@@ -49,6 +50,7 @@
         visual: options.visual || null,
         fill: options.fill || "rgba(129,158,166,0.12)",
         isTerrain: !!options.isTerrain,
+        foundationRows: options.foundationRows || 0,
         buoyancy: options.buoyancy !== false
       };
       const grid = [];
@@ -68,11 +70,15 @@
             oldY: options.y + row * body.spacingY,
             vx: 0, vy: 0, fx: 0, fy: 0,
             volume: body.spacingX * body.spacingY * (options.volumeScale || 1),
-            baseMass: mat.density * (body.spacingX * body.spacingY),
-            mass: mat.density * (body.spacingX * body.spacingY),
+            baseMass: (options.nodeMaterialAt ? (MATERIALS[options.nodeMaterialAt(row, col, rows, cols)] || mat).density : mat.density) * (body.spacingX * body.spacingY),
+            mass: (options.nodeMaterialAt ? (MATERIALS[options.nodeMaterialAt(row, col, rows, cols)] || mat).density : mat.density) * (body.spacingX * body.spacingY),
+            material: options.nodeMaterialAt ? options.nodeMaterialAt(row, col, rows, cols) : body.material,
+            materialProps: options.nodeMaterialAt ? (MATERIALS[options.nodeMaterialAt(row, col, rows, cols)] || mat) : mat,
             temp: this.ambientTemperature,
             wetness: 0, moisture: 0, burning: false, char: 0,
-            fixed: !!options.fixedBottom && row === 0, boundary: row === 0 || col === 0 || row === rows - 1 || col === cols - 1,
+            foundation: row < body.foundationRows,
+            fixed: options.fixedNodeAt ? !!options.fixedNodeAt(row, col, rows, cols) : (!!options.fixedBottom && row === 0),
+            boundary: row === 0 || col === 0 || row === rows - 1 || col === cols - 1,
             row, col, body, removed: false
           };
           grid[row][col] = node;
@@ -83,11 +89,17 @@
         if (!a || !b) return;
         const dx = b.x - a.x, dy = b.y - a.y;
         const rest = Math.hypot(dx, dy);
+        const springMaterial = options.springMaterialAt ? options.springMaterialAt(a, b, kind) : null;
+        const springProps = springMaterial ? (MATERIALS[springMaterial] || mat) : mat;
         const spring = {
           a, b, rest, baseRest: rest,
-          stiffness: clamp(mat.stiffness * factor, 0.03, 1),
-          damping: mat.damping,
-          strength: mat.strength * (kind === "shear" ? 0.78 : 1),
+          material: springMaterial || body.material,
+          materialProps: springProps,
+          reinforced: springMaterial === "steel",
+          stiffness: clamp(springProps.stiffness * factor, 0.03, 1),
+          damping: springProps.damping,
+          strength: springProps.strength * (kind === "shear" ? 0.78 : 1),
+          compressionStrength: springProps.compressionStrength || springProps.strength * 2.4,
           kind, broken: false, strain: 0
         };
         body.springs.push(spring);
@@ -121,9 +133,21 @@
       const width = (columns + 1) * 0.76;
       const height = (floors + 1) * 0.76;
       const cols = clamp(columns * 2 + 2, 8, 16);
-      const rows = clamp(floors * 2 + 2, 8, 16);
+      const foundationRows = 2;
+      const visibleRows = clamp(floors * 2 + 2, 8, 16);
+      const rows = visibleRows + foundationRows;
       const spacingX = width / (cols - 1);
-      const spacingY = height / (rows - 1);
+      const spacingY = height / (visibleRows - 1);
+      const foundationDepth = foundationRows * spacingY;
+      const frameCols = [...new Set([
+        0,
+        Math.round((cols - 1) / 3),
+        Math.round((cols - 1) * 2 / 3),
+        cols - 1
+      ])];
+      const beamRows = new Set(
+        Array.from({ length: floors + 1 }, (_, floor) => foundationRows + floor * 2)
+      );
       const styleIndex = Math.abs(Math.floor(centerX * 3)) % 3;
       const palettes = [
         ["#c5c9c6", "#aeb8b9", "#d1cec4", "#87999e"],
@@ -132,14 +156,28 @@
       ];
       return this.createGrid({
         x: centerX - width * 0.5,
-        y: baseY + 0.08,
+        y: baseY - foundationDepth,
         cols, rows, spacing: Math.min(spacingX, spacingY), spacingX, spacingY,
-        material: "rock",
-        name: "Estructura de edificio",
-        fill: "rgba(150,165,169,0.08)",
+        material: "concrete",
+        name: "Edificio de concreto armado",
+        fill: "rgba(174,180,178,0.12)",
         buoyancy: false,
-        fixedBottom: true,
-        visual: { type: "building", palette: palettes[styleIndex], styleIndex }
+        foundationRows,
+        fixedNodeAt: (row, col) => row === 0 && frameCols.includes(col),
+        springMaterialAt: (a, b, kind) => {
+          if (kind !== "structural") return null;
+          const verticalColumn = a.col === b.col && frameCols.includes(a.col);
+          const floorBeam = a.row === b.row && beamRows.has(a.row);
+          const footingTie = a.row === b.row && a.row < foundationRows;
+          return verticalColumn || floorBeam || footingTie ? "steel" : null;
+        },
+        visual: {
+          type: "building",
+          palette: palettes[styleIndex],
+          styleIndex,
+          foundationRows,
+          frameCols
+        }
       });
     }
 
@@ -301,7 +339,7 @@
     }
 
     _nodeForces(node, body, env, dt) {
-      const mat = body.materialProps;
+      const mat = node.materialProps || body.materialProps;
       let fx = 0;
       let fy = -this.gravity * node.mass;
       const air = typeof env.airVelocityAt === "function" ? env.airVelocityAt(node.x, node.y) : null;
@@ -390,6 +428,7 @@
       const heatDelta = new Map();
       for (const node of body.nodes) {
         if (node.removed) continue;
+        const nodeMat = node.materialProps || mat;
         let delta = (this.ambientTemperature - node.temp) * (env.waterSurfaceAt && node.wetness > 0.1 ? 0.08 : 0.012) * dt;
         if (node.burning) {
           node.temp += 34 * dt;
@@ -397,13 +436,14 @@
           node.mass = node.baseMass * (1 - node.char * 0.28);
         }
         node.temp += delta;
-        if (node.temp >= mat.ignition && Number.isFinite(mat.ignition)) node.burning = true;
-        if (node.temp >= mat.melt) node.molten = true;
+        if (node.temp >= nodeMat.ignition && Number.isFinite(nodeMat.ignition)) node.burning = true;
+        if (node.temp >= nodeMat.melt) node.molten = true;
       }
       for (const spring of body.springs) {
         if (spring.broken) continue;
         const a = spring.a, b = spring.b;
-        const flow = (a.temp - b.temp) * mat.conductivity * dt / Math.max(0.1, mat.heatCapacity);
+        const springMat = spring.materialProps || mat;
+        const flow = (a.temp - b.temp) * springMat.conductivity * dt / Math.max(0.1, springMat.heatCapacity);
         heatDelta.set(a, (heatDelta.get(a) || 0) - flow * 0.5);
         heatDelta.set(b, (heatDelta.get(b) || 0) + flow * 0.5);
       }
@@ -417,8 +457,9 @@
         const dx = b.x - a.x, dy = b.y - a.y;
         const distance = Math.max(0.0001, Math.hypot(dx, dy));
         const nx = dx / distance, ny = dy / distance;
+        const springMat = spring.materialProps || body.materialProps;
         const averageTemp = (a.temp + b.temp) * 0.5;
-        const targetLength = spring.baseRest * clamp(1 + body.materialProps.expansion * (averageTemp - 20), 0.94, 1.12);
+        const targetLength = spring.baseRest * clamp(1 + springMat.expansion * (averageTemp - 20), 0.94, 1.12);
         const extension = distance - targetLength;
         const relativeRadialVelocity = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
         const charFactor = 1 - Math.max(a.char, b.char) * 0.76;
@@ -437,16 +478,21 @@
         const a = spring.a, b = spring.b;
         const dx = b.x - a.x, dy = b.y - a.y;
         const distance = Math.max(0.0001, Math.hypot(dx, dy));
+        const springMat = spring.materialProps || body.materialProps;
         const averageTemp = (a.temp + b.temp) * 0.5;
-        const expansion = 1 + body.materialProps.expansion * (averageTemp - 20);
+        const expansion = 1 + springMat.expansion * (averageTemp - 20);
         const targetLength = spring.baseRest * clamp(expansion, 0.94, 1.12);
-        const strain = Math.abs(distance - targetLength) / targetLength;
+        const signedStrain = (distance - targetLength) / targetLength;
+        const strain = Math.abs(signedStrain);
         spring.strain = strain;
         const temperatureWeakening = averageTemp > 100 ? Math.max(0.08, 1 - (averageTemp - 100) / 950 * 0.9) : 1;
-        const phaseWeakening = averageTemp >= body.materialProps.melt ? 0.08 : 1;
+        const phaseWeakening = averageTemp >= springMat.melt ? 0.08 : 1;
         const charWeakening = 1 - Math.max(a.char, b.char) * 0.76;
         const moistureWeakening = 1 - Math.min(a.moisture, b.moisture) * (body.material === "wood" ? 0.25 : 0.08);
-        if (strain > spring.strength * temperatureWeakening * phaseWeakening * charWeakening * moistureWeakening * 1.45) {
+        const weakening = temperatureWeakening * phaseWeakening * charWeakening * moistureWeakening * 1.45;
+        const exceedsTension = signedStrain > spring.strength * weakening;
+        const exceedsCompression = signedStrain < -(spring.compressionStrength || spring.strength * 2.4) * weakening;
+        if (exceedsTension || exceedsCompression) {
           spring.broken = true;
           continue;
         }
@@ -512,7 +558,7 @@
           }
           // Ground contact uses a soft granular response for soil and rigid support for other solids.
           const groundY = Number.isFinite(env.groundY) ? env.groundY : -Infinity;
-          if (!node.fixed && node.y < groundY + 0.06) {
+          if (!node.fixed && !node.foundation && node.y < groundY + 0.06) {
             node.y = groundY + 0.06;
             if (node.vy < 0) node.vy *= body.isTerrain ? -0.035 : -0.08;
             node.vx *= body.isTerrain ? 0.92 : 0.985;
@@ -525,7 +571,7 @@
           if (node.removed) continue;
           if (node.fixed) continue;
           const groundY = Number.isFinite(env.groundY) ? env.groundY : -Infinity;
-          if (node.y < groundY + 0.06) {
+          if (!node.foundation && node.y < groundY + 0.06) {
             node.y = groundY + 0.06;
             if (node.vy < 0) node.vy *= body.isTerrain ? -0.02 : -0.06;
             node.x = clamp(node.x, -300, 300);
@@ -579,7 +625,7 @@
             if (spring.broken) continue;
             const a = worldToScreen(spring.a.x, spring.a.y);
             const b = worldToScreen(spring.b.x, spring.b.y);
-            ctx.strokeStyle = spring.kind === "bend" ? "rgba(182,207,211,0.42)" : spring.kind === "shear" ? "rgba(184,207,205,0.74)" : "#f4d18c";
+            ctx.strokeStyle = spring.reinforced ? "#c99b65" : spring.kind === "bend" ? "rgba(182,207,211,0.42)" : spring.kind === "shear" ? "rgba(184,207,205,0.74)" : "#f4d18c";
             ctx.lineWidth = spring.kind === "structural" ? 1.8 : 1;
             ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
           }
@@ -611,7 +657,7 @@
 
     _drawStructuralSkin(ctx, body, worldToScreen) {
       const visual = body.visual;
-      for (let row = 0; row < body.rows - 1; row++) {
+      for (let row = body.visual.foundationRows || 0; row < body.rows - 1; row++) {
         for (let col = 0; col < body.cols - 1; col++) {
           const a = body.grid[row] && body.grid[row][col];
           const b = body.grid[row] && body.grid[row][col + 1];
