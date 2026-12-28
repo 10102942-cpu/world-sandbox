@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#101923">
+  <title>WORLD SANDBOX</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+        "@dimforge/rapier3d-compat": "https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.18.0/+esm"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <a class="brand" href="./"><span class="brand-mark">W</span><span>WORLD <b>SANDBOX</b><small>PHYSICS SIMULATOR</small></span></a>
+      <div class="top-actions">
+        <span id="engine-status" class="status"><i></i> Iniciando motor…</span>
+        <button id="pause-btn" class="top-button" disabled>Ⅱ Pausar</button>
+        <button id="reset-btn" class="top-button" disabled>↻ Reiniciar</button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <aside class="toolbar panel">
+        <div class="panel-heading">MUNDO</div>
+        <button class="tool active" data-world="city"><span>▦</span> Ciudad</button>
+        <button class="tool" data-world="ocean"><span>≈</span> Mar</button>
+        <div class="separator"></div>
+        <div class="panel-heading">AÑADIR OBJETO</div>
+        <button class="tool spawn" data-object="building"><span>▥</span> Edificio</button>
+        <button class="tool spawn" data-object="plane"><span>✈</span> Avión</button>
+        <button class="tool spawn" data-object="ship"><span>▱</span> Barco</button>
+        <button class="tool spawn" data-object="crate"><span>□</span> Caja física</button>
+        <div class="separator"></div>
+        <div class="panel-heading">SIMULACIÓN</div>
+        <label class="setting-label" for="speed">Velocidad <output id="speed-value">1.0×</output></label>
+        <input id="speed" type="range" min="0" max="3" step="0.25" value="1">
+        <p class="hint">Arrastra para girar la cámara. Usa la rueda para acercar o alejar.</p>
+      </aside>
+
+      <section class="viewport" aria-label="Escena 3D">
+        <div id="scene"></div>
+        <div class="scene-title"><span class="live-dot"></span><span id="scene-name">CIUDAD / ESCENARIO 01</span></div>
+        <div class="coordinates" id="coordinates">X: 0 · Y: 0 · Z: 0</div>
+        <div class="selection-card" id="selection-card">
+          <span class="selection-kicker">OBJETO SELECCIONADO</span>
+          <strong id="selection-name">Ninguno</strong>
+          <span id="selection-detail">Haz clic en un objeto del mundo</span>
+        </div>
+        <div class="viewport-help">BOTÓN IZQUIERDO: GIRAR CÁMARA <b>·</b> RUEDA: ZOOM</div>
+      </section>
+
+      <aside class="inspector panel">
+        <div class="panel-heading">INSPECTOR</div>
+        <div class="empty-inspector" id="inspector-empty">
+          <div class="empty-icon">⌖</div>
+          <strong>Selecciona un objeto</strong>
+          <p>Haz clic en un edificio, vehículo u objeto de la escena para inspeccionarlo.</p>
+        </div>
+        <div id="inspector-content" hidden>
+          <span class="selection-kicker">TIPO DE OBJETO</span>
+          <h2 id="inspect-name">Objeto</h2>
+          <div class="property"><span>Posición X</span><b id="pos-x">0.0</b></div>
+          <div class="property"><span>Posición Y</span><b id="pos-y">0.0</b></div>
+          <div class="property"><span>Posición Z</span><b id="pos-z">0.0</b></div>
+          <div class="property"><span>Estado</span><b class="good" id="object-state">Activo</b></div>
+          <button id="delete-btn" class="danger-button">Eliminar objeto</button>
+        </div>
+        <div class="separator"></div>
+        <div class="panel-heading">INFORMACIÓN</div>
+        <div class="stat-row"><span>Objetos</span><b id="object-count">0</b></div>
+        <div class="stat-row"><span>Motor físico</span><b id="physics-status">Cargando</b></div>
+        <div class="stat-row"><span>Renderizado</span><b>WebGL</b></div>
+      </aside>
+    </main>
+    <footer class="footer"><span>WORLD SANDBOX <b>0.1.0</b></span><span>PROTOTIPO · THREE.JS + RAPIER</span></footer>
+    <div id="toast" role="status"></div>
+  </div>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
