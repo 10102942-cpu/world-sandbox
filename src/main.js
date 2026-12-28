@@ -177,11 +177,25 @@ function addRandomCityBuildings(count = 8) {
 }
 
 function addTwinTowersLandmark() {
-  // Hito de skyline simplificado y decorativo, sin interacción destructiva.
-  for (const tower of [{x:29,w:2.25,h:16.5},{x:32.2,w:2.25,h:16.5}]) {
-    const body = world.createBody({position:V(tower.x,tower.h/2)});
-    body.createFixture(new P.Box(tower.w/2,tower.h/2),{isSensor:true});
-    addEntry(body,{kind:"landmark",label:"Torres gemelas · hito visual",color:"#91a8b5",width:tower.w,height:tower.h,protectedFromImpact:true});
+  // Dos rascacielos ficticios construidos con la malla estructural destructible habitual.
+  // No recrean un edificio real ni un suceso histórico.
+  const towers = [
+    { x: 29, floors: 21, columns: 2, label: "Rascacielos Norte" },
+    { x: 32.2, floors: 21, columns: 2, label: "Rascacielos Sur" }
+  ];
+  for (const tower of towers) {
+    const group = makeBuilding(tower.x, tower.floors, tower.columns);
+    if (!group || !group.parts.length || !group.structure) continue;
+    group.label = tower.label;
+    for (const entry of group.parts) {
+      entry.label = tower.label;
+      entry.color = "#91a8b5";
+      entry.towerLandmark = true;
+    }
+    if (group.structure.visual) {
+      group.structure.visual.palette = ["#a9bbc4", "#91a8b5", "#c4d0d5", "#708995"];
+      group.structure.visual.styleIndex = 0;
+    }
   }
 }
 
