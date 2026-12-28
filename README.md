@@ -13,14 +13,17 @@ A browser-based 2D physics sandbox for experimenting with destructible buildings
 ### Maritime simulation
 - A dedicated ocean model layered over Planck.js.
 - Multi-point ship buoyancy, water drag, mild current forces and wind loading.
-- Procedural waves with adjustable height and speed, plus wakes and foam produced by moving ships.
+- Procedural waves with adjustable height and speed, manual wave-maker and wake foam produced by moving ships.
+- Click-to-place marine vortices that add a temporary swirling force field to nearby ships.
+- Spray particles near moving hulls, bubbles from leaks and sediment puffs when wrecks disturb the seabed.
 - Adjustable sea level/tide.
 - Calm, windy and storm weather presets; custom wind strength/direction and rain.
 - Storm lightning flashes and animated rain.
 - Four simplified floodable compartments per test ship. Opening a leak lets water enter faster at greater depth; accumulated water adds downward force and bubbles.
 - Pumping removes water, while hull repair seals leaks without magically removing the water already aboard.
 - Steel, wood, aluminium and composite presets change the density/friction of newly created ships.
-- Ocean floor, underwater vegetation/rocks and simple NPCs aboard the test vessel.
+- Ocean floor, underwater vegetation/rocks, seabed silt effects and simple NPCs aboard the test vessel.
+- Decorative underwater aging: rust/algae shading builds up on ships while submerged (visual only; it does not yet weaken the hull).
 - Maritime tools: select/move, open a water ingress, pump compartments, seal the hull and generate a wave.
 
 ### City and destruction prototype
