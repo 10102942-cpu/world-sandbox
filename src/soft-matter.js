@@ -496,6 +496,10 @@
           node.oldY = previousY;
           const force = this._nodeForces(node, body, env, h);
           node.fx += force.fx; node.fy += force.fy;
+          if (env.seismicAcceleration && (!body.visual || body.visual.type !== "building") && !node.fixed) {
+            node.fx -= (env.seismicAcceleration.x || 0) * node.mass * 0.65;
+            node.fy -= (env.seismicAcceleration.y || 0) * node.mass * 0.65;
+          }
           if (!node.fixed) {
             node.vx += node.fx / Math.max(0.02, node.mass) * h;
             node.vy += node.fy / Math.max(0.02, node.mass) * h;
