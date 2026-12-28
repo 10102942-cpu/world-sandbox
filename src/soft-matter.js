@@ -225,10 +225,10 @@
         node.vx = node.vy = 0;
         node.temp = this.ambientTemperature;
         node.wetness = node.moisture = node.char = 0;
-        node.burning = false; node.molten = false;
+        node.burning = false; node.molten = false; node.debris = false;
         node.mass = node.baseMass;
       }
-      for (const spring of target.springs) { spring.broken = false; spring.strain = 0; }
+      for (const spring of target.springs) { spring.broken = false; spring.strain = 0; spring.seismicFatigue = 0; }
     }
 
     damageBodyAt(target, x, y, radius = 0.9) {
@@ -238,7 +238,7 @@
         if (spring.broken) continue;
         const mx = (spring.a.x + spring.b.x) * 0.5;
         const my = (spring.a.y + spring.b.y) * 0.5;
-        if (Math.hypot(mx - x, my - y) <= radius) { spring.broken = true; broken++; }
+        if (Math.hypot(mx - x, my - y) <= radius) { spring.broken = true; spring.a.debris = spring.b.debris = true; broken++; }
       }
       return broken;
     }
@@ -300,6 +300,7 @@
           const d = Math.hypot(mx - x, my - y);
           if (d < radius * strength) {
             spring.broken = true;
+            spring.a.debris = spring.b.debris = true;
             broken++;
           }
         }
@@ -506,6 +507,7 @@
         const exceedsCompression = signedStrain < -(spring.compressionStrength || spring.strength * 2.4) * weakening * 1.12;
         if (exceedsTension || exceedsCompression || spring.seismicFatigue >= 0.32) {
           spring.broken = true;
+          a.debris = b.debris = true;
           continue;
         }
         const wa = a.fixed ? 0 : 1 / Math.max(0.02, a.mass);
@@ -643,6 +645,26 @@
               const pa = worldToScreen(a.x, a.y), pb = worldToScreen(b.x, b.y), pc = worldToScreen(c.x, c.y), pd = worldToScreen(d.x, d.y);
               ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.lineTo(pd.x, pd.y); ctx.lineTo(pc.x, pc.y); ctx.closePath(); ctx.fill();
             }
+          }
+        }
+        if (body.visual && body.visual.type === "building") {
+          // Broken connections leave visible concrete/steel rubble that keeps moving with its nodes.
+          for (const node of body.nodes) {
+            if (!node.debris) continue;
+            const p = worldToScreen(node.x, node.y);
+            const size = Math.max(2.2, scale * 0.13);
+            const shade = (node.row * 7 + node.col * 11) % 3;
+            ctx.fillStyle = ["#777b78", "#96958d", "#5f6868"][shade];
+            ctx.strokeStyle = "rgba(42,48,48,0.72)";
+            ctx.lineWidth = Math.max(0.7, scale * 0.018);
+            ctx.beginPath();
+            ctx.moveTo(p.x - size, p.y - size * 0.55);
+            ctx.lineTo(p.x + size * 0.65, p.y - size);
+            ctx.lineTo(p.x + size, p.y + size * 0.35);
+            ctx.lineTo(p.x - size * 0.45, p.y + size);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
           }
         }
         if (debugVisible) {
