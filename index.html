@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="./style.css">
   <script src="https://cdn.jsdelivr.net/npm/planck@1.5.1/dist/planck.min.js"></script>
   <script defer src="./src/ocean.js"></script>
+  <script defer src="./src/particles.js"></script>
   <script defer src="./src/main.js"></script>
 </head>
 <body>
@@ -36,6 +37,13 @@
         <div class="separator"></div>
         <div class="panel-heading">HERRAMIENTAS</div>
         <button id="repair-btn" class="tool"><span>🔧</span> Reparar / restaurar</button>
+        <div class="separator"></div>
+        <div class="panel-heading">PARTÍCULAS FÍSICAS</div>
+        <button class="tool particle-tool" data-particle-tool="sand"><span>⠿</span> Soltar arena</button>
+        <button class="tool particle-tool" data-particle-tool="soil"><span>▪</span> Soltar tierra</button>
+        <button class="tool particle-tool" data-particle-tool="water"><span>💧</span> Soltar agua</button>
+        <button class="tool particle-tool" data-particle-tool="off"><span>⊘</span> Desactivar emisor</button>
+        <button class="tool particle-tool" data-particle-tool="clear"><span>⌫</span> Limpiar partículas</button>
         <section id="ocean-controls" class="ocean-controls" hidden>
           <div class="separator"></div>
           <div class="panel-heading">HERRAMIENTAS MARINAS</div>
@@ -85,7 +93,7 @@
           <strong id="selection-name">Ninguno</strong>
           <span id="selection-detail">Selecciona un objeto del mundo</span>
         </div>
-        <div class="viewport-help">ARRASTRAR: MOVER / IMPULSAR <b>·</b> RUEDA: ZOOM</div>
+        <div class="viewport-help">ARRASTRAR: EMITIR / MOVER <b>·</b> RUEDA: ZOOM</div>
         <div class="canvas-error" id="canvas-error" hidden>No se pudo cargar el motor 2D. Comprueba tu conexión e inténtalo de nuevo.</div>
       </section>
 
@@ -107,6 +115,7 @@
         <div class="separator"></div>
         <div class="panel-heading">INFORMACIÓN</div>
         <div class="stat-row"><span>Elementos</span><b id="object-count">0</b></div>
+        <div class="stat-row"><span>Partículas físicas</span><b id="particle-count">0</b></div>
         <div class="stat-row"><span>Motor físico</span><b id="physics-status">Cargando</b></div>
         <div class="stat-row"><span>Vista</span><b>2D lateral</b></div>
       </aside>
