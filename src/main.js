@@ -10,6 +10,7 @@ let activeMatterTool = null;
 let activeParticleTool = null;
 let activeSeaTool = "select";
 let selectedShipMaterial = "steel";
+let showStructureDebug = false;
 const SHIP_MATERIALS = {
   steel: { density: 0.72, color: "#39596f", friction: 0.66 },
   wood: { density: 0.43, color: "#805b3e", friction: 0.78 },
@@ -83,32 +84,27 @@ function makeGround(y) {
 }
 
 function makeBuilding(x = 8.5, floors = 7, columns = 6) {
-  const group = { label: "Edificio", parts: [], x, floors, columns };
-  const brickW = 0.86;
-  const brickH = 0.86;
-  const palette = ["#b9c3c8", "#9eafb8", "#c6b7a4", "#9aaab0"];
-  for (let row = 0; row < floors; row++) {
-    for (let col = 0; col < columns; col++) {
-      const px = x + col * (brickW + 0.035);
-      const py = brickH / 2 + row * (brickH + 0.035);
-      const body = world.createBody({ position: V(px, py) });
-      body.createFixture(new P.Box(brickW / 2, brickH / 2), {
-        density: 1,
-        friction: 0.75,
-        restitution: 0.02
-      });
-      const entry = addEntry(body, {
-        kind: "buildingPart",
-        label: "Edificio",
-        color: palette[(row + col) % palette.length],
-        width: brickW,
-        height: brickH,
-        group,
-        original: { x: px, y: py, angle: 0 }
-      });
-      group.parts.push(entry);
-    }
+  const spacing = 0.76;
+  const width = (columns + 1) * spacing;
+  const height = (floors + 1) * spacing;
+  const centerX = x + width * 0.5;
+  const structure = softMatter.createBuildingStructure(centerX, 0, columns, floors);
+  if (!structure) {
+    toast("Límite de estructuras alcanzado");
+    return { label: "Edificio", parts: [], x, floors, columns, structure: null };
   }
+  const body = world.createKinematicBody({ position: V(centerX, height * 0.5) });
+  body.createFixture(new P.Box(width * 0.5, height * 0.5), { isSensor: true });
+  const group = { label: "Edificio", parts: [], x, floors, columns, structure };
+  const entry = addEntry(body, {
+    kind: "building",
+    label: "Edificio",
+    color: "#aebbc0",
+    width, height,
+    group,
+    softBody: structure
+  });
+  group.parts.push(entry);
   buildingGroups.push(group);
   return group;
 }
@@ -122,11 +118,19 @@ function makePlane(x = -10, y = 7.5) {
 
 function makeShip(x = 0, y = 2.3) {
   const material = SHIP_MATERIALS[selectedShipMaterial] || SHIP_MATERIALS.steel;
-  const body = world.createDynamicBody({ position: V(x, y), linearDamping: 0.42, angularDamping: 0.68 });
-  body.createFixture(new P.Box(2.65, 0.38), { density: material.density, friction: material.friction, restitution: 0.025 });
-  body.createFixture({ shape: new P.Box(0.95, 0.42, V(-0.35, 0.63)), density: material.density * 0.46, friction: material.friction });
-  body.createFixture({ shape: new P.Box(0.42, 0.32, V(-1.25, 1.28)), density: material.density * 0.32, friction: material.friction });
-  const entry = addEntry(body, { kind: "ship", label: "Barco", color: material.color, material: selectedShipMaterial, width: 5.3, height: 2.1, compartments: [-1.5, -0.5, 0.5, 1.5].map((x, index) => ({ index, x, water: 0, leak: 0, hole: false })) });
+  const width = 5.46, height = 2.1;
+  const structure = softMatter.createShipStructure(x, y - height * 0.5, selectedShipMaterial);
+  if (!structure) {
+    toast("Límite de estructuras alcanzado");
+    return null;
+  }
+  const body = world.createKinematicBody({ position: V(x, y) });
+  body.createFixture(new P.Box(width * 0.5, height * 0.5), { isSensor: true });
+  const entry = addEntry(body, {
+    kind: "ship", label: "Barco", color: material.color, material: selectedShipMaterial,
+    width, height, softBody: structure,
+    compartments: [-1.5, -0.5, 0.5, 1.5].map((localX, index) => ({ index, x: localX, water: 0, leak: 0, hole: false }))
+  });
   if (ocean) ocean.registerShip(entry);
   return entry;
 }
@@ -161,7 +165,7 @@ function buildOcean() {
     const halfSpan = Math.max(12, viewWidth / view.scale / 2);
     particleWorld.seedOcean(view.x - halfSpan, view.x + halfSpan, ocean ? ocean.seaLevel : 0, -8, x => ocean ? ocean.surfaceAt(x) : 0);
   }
-  if (softMatter) softMatter.createFloatingMesh(-10.2, 0.35);
+
 }
 
 function clearWorld() {
@@ -195,8 +199,8 @@ function switchWorld(type) {
   world.on("begin-contact", contact => {
     const a = contact.getFixtureA().getBody().getUserData();
     const b = contact.getFixtureB().getBody().getUserData();
-    if (a && b && a.kind === "plane" && b.kind === "buildingPart") pendingImpacts.push({ group: b.group, hit: b, plane: a });
-    if (b && a && b.kind === "plane" && a.kind === "buildingPart") pendingImpacts.push({ group: a.group, hit: a, plane: b });
+    if (a && b && a.kind === "plane" && b.kind === "building") pendingImpacts.push({ group: b.group, hit: b, plane: a });
+    if (b && a && b.kind === "plane" && a.kind === "building") pendingImpacts.push({ group: a.group, hit: a, plane: b });
   });
   if (ocean) {
     ocean.time = 0;
@@ -224,32 +228,21 @@ function switchWorld(type) {
 }
 
 function damageBuilding(group, hit, plane) {
-  if (!group || !hit || hit.removed || !plane || plane.removed) return;
+  if (!group || !group.structure || !hit || hit.removed || !plane || plane.removed) return;
   const velocity = plane.body.getLinearVelocity();
   const impactSpeed = Math.hypot(velocity.x, velocity.y);
   if (impactSpeed < 3.5) return;
-  const impact = hit.body.getPosition();
-  const radius = clamp(1.25 + impactSpeed * 0.105, 1.6, 3.1);
-  const impulseScale = clamp(impactSpeed * 0.055, 0.22, 1.25);
-  let broken = 0;
-  for (const part of group.parts) {
-    if (part.removed || part.body.isDynamic()) continue;
-    const p = part.body.getPosition();
-    const dx = p.x - impact.x;
-    const dy = p.y - impact.y;
-    const distance = Math.hypot(dx, dy);
-    if (distance > radius) continue;
-    const falloff = 1 - distance / radius;
-    part.body.setType("dynamic");
-    part.body.setAwake(true);
-    part.damage = 1;
-    const direction = dx === 0 ? (velocity.x >= 0 ? 1 : -1) : Math.sign(dx);
-    const impulse = impulseScale * (0.25 + falloff * 0.85);
-    part.body.applyLinearImpulse(V(direction * impulse, (0.12 + falloff * 0.38) * impulseScale), part.body.getWorldCenter(), true);
-    part.body.applyAngularImpulse(direction * impulse * 0.035, true);
-    broken++;
+  const p = plane.body.getPosition();
+  let nearest = null, nearestDistance = Infinity;
+  for (const node of group.structure.nodes) {
+    const distance = Math.hypot(node.x - p.x, node.y - p.y);
+    if (distance < nearestDistance) { nearest = node; nearestDistance = distance; }
   }
-  if (broken) toast("Daño estructural · " + broken + " piezas desprendidas");
+  if (!nearest) return;
+  const radius = clamp(0.8 + impactSpeed * 0.075, 1.0, 2.5);
+  const broken = softMatter.damageBodyAt(group.structure, nearest.x, nearest.y, radius);
+  softMatter.applyRadialImpulse(nearest.x, nearest.y, radius * 1.4, clamp(impactSpeed * 0.6, 3, 18), group.structure);
+  if (broken) toast("Daño estructural · " + broken + " conexiones rotas");
 }
 
 function processImpacts() {
@@ -264,23 +257,16 @@ function repairBuildings() {
   let repaired = 0;
   let sealedShips = 0;
   for (const entry of entries) {
-    if (entry.kind === "ship" && ocean) {
-      ocean.repair(entry);
+    if (!entry.softBody) continue;
+    softMatter.repairBody(entry.softBody);
+    if (entry.kind === "ship") {
+      if (ocean) ocean.repair(entry);
+      for (const compartment of entry.compartments || []) compartment.water = 0;
       sealedShips++;
-    }
+    } else if (entry.kind === "building") repaired++;
   }
-  for (const group of buildingGroups) {
-    for (const part of group.parts) {
-      if (part.removed) continue;
-      part.body.setType("static");
-      part.body.setTransform(V(part.original.x, part.original.y), part.original.angle);
-      part.body.setLinearVelocity(V(0, 0));
-      part.body.setAngularVelocity(0);
-      part.body.setAwake(true);
-      repaired++;
-    }
-  }
-  toast(repaired || sealedShips ? "Reparación completada · " + sealedShips + " cascos sellados" : "No hay estructuras que reparar");
+  syncSoftStructures();
+  toast(repaired || sealedShips ? "Reparación completada · " + sealedShips + " cascos y " + repaired + " edificios restaurados" : "No hay estructuras que reparar");
 }
 
 function showSelection(entry) {
@@ -336,6 +322,7 @@ function removeSelected() {
   if (!selected) return;
   const entry = selected;
   entry.removed = true;
+  if (entry.softBody) softMatter.removeBody(entry.softBody);
   world.destroyBody(entry.body);
   entries = entries.filter(item => item !== entry);
   if (entry.group) entry.group.parts = entry.group.parts.filter(item => item !== entry);
@@ -349,7 +336,7 @@ function spawn(type) {
   let entry;
   if (type === "building") {
     const group = makeBuilding(view.x + 5, 5, 5);
-    entry = group.parts[Math.floor(group.parts.length / 2)];
+    entry = group.parts[0];
   } else if (type === "plane") {
     entry = makePlane(view.x - 8, view.y + 2.5);
   } else if (type === "ship") {
@@ -468,7 +455,7 @@ function drawWater(time) {
 }
 
 function drawEntry(entry) {
-  if (entry.removed) return;
+  if (entry.removed || entry.softBody) return;
   const p = entry.body.getPosition();
   const screen = worldToScreen(p.x, p.y);
   const angle = entry.body.getAngle();
@@ -611,6 +598,36 @@ function drawEntry(entry) {
   ctx.restore();
 }
 
+function drawSoftStructureSelection() {
+  if (!selected || !selected.softBody || selected.softBody.removed) return;
+  const nodes = selected.softBody.nodes;
+  if (!nodes.length) return;
+  const xs = nodes.map(node => node.x), ys = nodes.map(node => node.y);
+  const topLeft = worldToScreen(Math.min(...xs), Math.max(...ys));
+  const bottomRight = worldToScreen(Math.max(...xs), Math.min(...ys));
+  ctx.save();
+  ctx.strokeStyle = "#ffe08a";
+  ctx.lineWidth = 2;
+  ctx.setLineDash([6, 4]);
+  ctx.strokeRect(topLeft.x - 4, topLeft.y - 4, bottomRight.x - topLeft.x + 8, bottomRight.y - topLeft.y + 8);
+  ctx.restore();
+}
+
+function syncSoftStructures() {
+  for (const entry of entries) {
+    if (!entry.softBody || entry.softBody.removed || !entry.softBody.nodes.length) continue;
+    const nodes = entry.softBody.nodes;
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const node of nodes) {
+      minX = Math.min(minX, node.x); maxX = Math.max(maxX, node.x);
+      minY = Math.min(minY, node.y); maxY = Math.max(maxY, node.y);
+    }
+    entry.width = Math.max(0.2, maxX - minX);
+    entry.height = Math.max(0.2, maxY - minY);
+    entry.body.setTransform(V((minX + maxX) * 0.5, (minY + maxY) * 0.5), 0);
+  }
+}
+
 function draw(time) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   drawBackground();
@@ -618,7 +635,8 @@ function draw(time) {
   drawWater(time);
   for (const entry of entries) drawEntry(entry);
   if (particleWorld) particleWorld.draw(ctx, worldToScreen, view.scale);
-  if (softMatter) softMatter.draw(ctx, worldToScreen, view.scale);
+  if (softMatter) softMatter.draw(ctx, worldToScreen, view.scale, showStructureDebug);
+  drawSoftStructureSelection();
 }
 
 function updateNPCs(dt) {
@@ -648,14 +666,17 @@ function frame(time) {
       updateNPCs(1 / 60);
       applyBuoyancy();
       world.step(1 / 60);
-      if (softMatter) softMatter.step(1 / 60, {
-        groundY: activeWorld === "ocean" ? -8 : 0,
-        windX: activeWorld === "ocean" && ocean ? ocean.wind * ocean.windDirection : 0,
-        windY: 0,
-        waterSurfaceAt: activeWorld === "ocean" && ocean ? x => ocean.surfaceAt(x) : null,
-        waterDensity: 1,
-        colliders: entries
-      });
+      if (softMatter) {
+        softMatter.step(1 / 60, {
+          groundY: activeWorld === "ocean" ? -8 : 0,
+          windX: activeWorld === "ocean" && ocean ? ocean.wind * ocean.windDirection : 0,
+          windY: 0,
+          waterSurfaceAt: activeWorld === "ocean" && ocean ? x => ocean.surfaceAt(x) : null,
+          waterDensity: 1,
+          colliders: entries
+        });
+        syncSoftStructures();
+      }
       if (particleWorld) particleWorld.step(1 / 60, entries.concat(softMatter ? softMatter.getCollisionProxies() : []), {
         groundY: activeWorld === "ocean" ? -8 : 0,
         seabedY: activeWorld === "ocean" ? -8 : 0,
@@ -749,7 +770,11 @@ canvas.addEventListener("pointerdown", event => {
     return;
   }
   const nodeHit = softMatter ? softMatter.pickNode(point.x, point.y, 0.34) : null;
-  if (!hit && nodeHit) {
+  if (hit && hit.softBody) {
+    selected = hit;
+    showSelection(hit);
+    pointerState = { type: "softStructure", entry: hit, start: point, last: point, lastTime: event.timeStamp };
+  } else if (!hit && nodeHit) {
     pointerState = { type: "softNode", node: nodeHit.node, lastTime: event.timeStamp };
   } else if (hit) {
     selected = hit;
@@ -788,6 +813,13 @@ canvas.addEventListener("pointermove", event => {
     const elapsed = Math.max(0.008, Math.min(0.08, (event.timeStamp - pointerState.lastTime) / 1000));
     softMatter.dragNode(pointerState.node, point.x, point.y, elapsed);
     pointerState.lastTime = event.timeStamp;
+  } else if (pointerState.type === "softStructure") {
+    const point = screenToWorld(event.clientX, event.clientY);
+    const elapsed = Math.max(0.008, Math.min(0.08, (event.timeStamp - pointerState.lastTime) / 1000));
+    softMatter.translateBody(pointerState.entry.softBody, point.x - pointerState.last.x, point.y - pointerState.last.y, elapsed);
+    pointerState.last = point;
+    pointerState.lastTime = event.timeStamp;
+    syncSoftStructures();
   } else if (pointerState.type === "particleEmitter") {
     const point = screenToWorld(event.clientX, event.clientY);
     const elapsed = Math.max(0.008, Math.min(0.08, (event.timeStamp - pointerState.lastTime) / 1000));
@@ -834,6 +866,14 @@ document.querySelectorAll("[data-world]").forEach(button => button.addEventListe
 document.querySelectorAll("[data-matter-tool]").forEach(button => button.addEventListener("click", () => {
   const tool = button.dataset.matterTool;
   activeMatterTool = activeMatterTool === tool ? null : tool;
+  if (activeMatterTool) {
+    showStructureDebug = true;
+    const debugButton = document.querySelector("#structure-debug");
+    if (debugButton) {
+      debugButton.classList.add("active");
+      debugButton.textContent = "◉ Ocultar estructura interna";
+    }
+  }
   activeParticleTool = null;
   particleWorld?.setEmitter(null);
   document.querySelectorAll("[data-particle-tool]").forEach(item => item.classList.remove("active"));
