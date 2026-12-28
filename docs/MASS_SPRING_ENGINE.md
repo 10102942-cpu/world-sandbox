@@ -25,17 +25,21 @@ Each connection stores:
 
 The grid builder connects horizontal and vertical neighbors, diagonal shear neighbors, and longer-range bending neighbors. This makes a patch resist translation, shear and bending instead of behaving as a set of independent dots.
 
+### Reinforced-concrete building composition
+
+Building nodes use concrete density and material behavior. Two buried foundation rows sit below the visible ground plane. Only selected anchor nodes at the base are fixed to the ground. A limited set of vertical steel members connect those anchors through the floors; horizontal steel ties are placed at floor levels and through the footings. Other shell connections remain concrete. The steel members are part of the physical spring graph but are not drawn in normal play; the debug view renders them in copper. The visible skin is still the concrete facade, not the reinforcement.
+
 Spring forces use a Hooke-style extension term plus a damper term based on relative velocity. A small number of iterative positional corrections is also applied each step to improve stability in a browser-friendly solver. When strain exceeds the connection's material-dependent threshold, that spring is marked broken. The normal renderer omits the internal network entirely. It draws only each object's visible skin; cells lose their visible surface when the structural links around them break. The **Mostrar nodos y resortes** control reveals the hidden graph for inspection. Structural cutting, heating and pinning automatically expose this debug view.
 
 The default City scene contains buildings whose physical composition is a mass-spring grid, plus a cohesive soil patch. The Sea scene contains ships whose hull and superstructure are also mass-spring grids. A light kinematic proxy is retained only for selection, inspector placement and contact notifications; it is not the ship/building's structural body. The visible facade and hull are drawn as independent skins that follow the grid nodes.
 
 ## Gravity, ground motion and atmospheric coupling
 
-The default gravity constant is 9.81 m/s² and is shared with Planck rigid bodies and loose particles. A UI multiplier can adjust the value while preserving the same acceleration across simulation layers.
+The default gravity constant is 9.81 m/s² and is shared with Planck rigid bodies and loose particles. A UI multiplier can adjust the value while preserving the same acceleration across simulation layers. Mass-spring nodes use semi-implicit integration of F = m·g; the previous uniform per-frame velocity loss has been removed. Boundary nodes experience speed-, area- and air-density-dependent aerodynamic drag, rather than arbitrary gravity damping. Loose particles use quadratic air resistance outside the ocean liquid solver.
 
 The atmosphere uses a sea-level reference density of 1.225 kg/m³, a spatially varying wind field, mild gusts and height shear. Boundary nodes receive drag from dynamic pressure and exposed area. Moving rigid objects receive aerodynamic resistance; aircraft also receive a simplified angle-of-attack lift estimate. The force model is scaled to the prototype's small game-mass values and is not a full CFD simulation.
 
-Buildings have denser node grids and fixed foundation nodes. During an earthquake event the foundation follows an oscillating ground displacement; rigid objects receive inertial forces from ground acceleration. This is an interactive game model, not a seismic engineering or hazard-prediction tool.
+Buildings have denser concrete node grids, two buried foundation rows, and four selected steel anchor axes. Steel columns connect the anchors through the building while steel beams and footing ties connect selected horizontal rows. Concrete remains the facade and the bulk shell material. During an earthquake event the foundation follows an oscillating ground displacement; rigid objects receive inertial forces from ground acceleration. This is an interactive game model, not a seismic engineering or hazard-prediction tool.
 
 ## Fluid coupling
 
@@ -71,7 +75,7 @@ This is a simplified aerodynamic model, not a full computational fluid dynamics 
 
 The current budgets are 640 connected solid nodes and 700 free particles. These limits keep the prototype more practical on modest Chromebooks.
 
-Rigid-object contacts for spring nodes and water particles use approximate bounds, not full polygon/mesh collision. Building facades are procedural 2D skins, not imported photorealistic textures. The atmosphere is a simplified wind/drag/lift model and the earthquake uses controllable oscillating ground displacement rather than geophysical wave propagation. The ocean surface is still procedural; it is not yet the shallow-water-equation solver described by Floating Sandbox. Ship and building structures are coarse regular grids with separate skins, not pixel maps assembled from imported images. Local spring failure opens gaps and allows deformation, but disconnected fragments are not yet rebuilt as independent bodies. Ship material/displacement behavior is simplified for a browser-scale prototype.
+Rigid-object contacts for spring nodes and water particles use approximate bounds, not full polygon/mesh collision. Building facades are procedural concrete 2D skins, not imported photorealistic textures. Reinforcement is simplified as selected steel spring members and fixed anchor nodes; it is a game-physics abstraction, not a construction blueprint. The atmosphere is a simplified wind/drag/lift model and the earthquake uses controllable oscillating ground displacement rather than geophysical wave propagation. The ocean surface is still procedural; it is not yet the shallow-water-equation solver described by Floating Sandbox. Ship and building structures are coarse regular grids with separate skins, not pixel maps assembled from imported images. Local spring failure opens gaps and allows deformation, but disconnected fragments are not yet rebuilt as independent bodies. Ship material/displacement behavior is simplified for a browser-scale prototype.
 
 ## Next steps
 
