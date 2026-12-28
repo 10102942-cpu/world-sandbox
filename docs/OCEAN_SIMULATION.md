@@ -10,7 +10,7 @@ The technical overview explains that water entering a body follows gravity and p
 
 ## WORLD SANDBOX implementation
 
-The Sea scene now contains both free water particles and a flexible wooden hull built from point masses connected by springs. The land scene contains loose sand grains and a separate connected soil patch. The solid nodes exchange forces with the water and air; they are not the same particles as the liquid.
+The Sea scene now contains free water particles and ships whose hulls/superstructures are built from point masses connected by springs. Their visible skins are rendered separately and the internal graph stays hidden unless debug mode is enabled. The land scene contains loose sand grains and a separate connected soil patch. The solid nodes exchange forces with the water and air; they are not the same particles as the liquid.
 
 | Maritime behavior | Current implementation |
 | --- | --- |
@@ -19,7 +19,7 @@ The Sea scene now contains both free water particles and a flexible wooden hull 
 | Ship wakes | Moving ships create short-lived traveling wave pulses, foam accents and spray particles. |
 | Manual wave-maker | Clicking the water creates a temporary propagating wave disturbance. |
 | Marine vortex | A placed vortex applies a temporary swirling force field to nearby ships. |
-| Buoyancy | Rigid test ships use multiple hull samples; the flexible hull mesh uses per-node displaced volume and water drag. |
+| Buoyancy | Ship nodes use per-node displaced volume, water drag and moisture; effective hull displacement is tuned separately from structural mass. |
 | Drag and current | Submerged samples apply velocity-dependent drag and a small varying current force. |
 | Wind | Configurable force and left/right direction act on exposed ship area. |
 | Flooding | Four simplified compartments per ship; a leak fills the nearest compartment. |
@@ -28,7 +28,7 @@ The Sea scene now contains both free water particles and a flexible wooden hull 
 | Pump | Removes a portion of stored water from the ship's compartments per use. |
 | Hull repair | Closes all simulated leaks but leaves existing flood water aboard. |
 | Weather | Calm, windy and storm presets; manual rain, wind and wave adjustments. Storm mode adds rain and periodic lightning flashes. |
-| Materials | Steel, wood, aluminium and composite presets alter rigid ships; the connected hull mesh uses per-node material density, stiffness, damping, strength and permeability. |
+| Materials | Wood and steel use corresponding spring-network properties. Aluminium/composite currently map to simplified steel structural parameters; this is not a full alloy/material library. |
 | Seabed | A collision floor with simple rock and vegetation rendering; disturbed wrecks create short-lived silt puffs. Free sand/soil grains and a connected cohesive soil mesh are also available in Ciudad. |
 | Underwater aging | Submerged time adds decorative rust/algae shading to the hull (visual only). |
 | NPC | A basic walking person can be placed on the ship deck. |
@@ -51,7 +51,7 @@ The material selector applies to ships created after the material is selected. E
 
 The newer `docs/MASS_SPRING_ENGINE.md` document describes the solid particle network, Hooke-style spring forces, dampers, thermal behavior, material properties, water coupling and approximate aerodynamics in more detail.
 
-This is a game-oriented approximation, not a full reproduction of Floating Sandbox. Planck.js models rigid bodies; the original simulator models a deformable mass-spring particle network. The current compartment water is a scalar fill amount, not a collection of freely moving fluid particles. Hull panels do not flex, tear, or transfer stress through a mesh yet. Wave motion is procedural rather than a full hydrodynamic solver, and weather effects are simplified visual/force layers. Vortex, spray and silt are lightweight game effects. Rust/algae shading is decorative and does not yet reduce hull strength.
+This is a game-oriented approximation, not a full reproduction of Floating Sandbox. Ships/buildings now use deformable mass-spring grids, while Planck.js remains responsible for conventional rigid objects and lightweight kinematic selection/contact proxies. The visible skin is separate from the structural network; local spring breaks open gaps, but fully independent fragment topology is not implemented yet. Compartment water is still a scalar fill amount with simplified mass coupling, not a freely moving internal fluid. Wave motion is procedural rather than a full hydrodynamic solver, and weather effects are simplified. Rust/algae shading is decorative and does not yet reduce hull strength.
 
 Next engineering milestones:
 - Split hulls into connected structural pieces with independent watertight compartments.
