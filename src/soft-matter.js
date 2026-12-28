@@ -483,6 +483,8 @@
         this._accumulateSpringForces(body);
         for (const node of body.nodes) {
           if (node.removed) continue;
+          const previousX = node.x;
+          const previousY = node.y;
           if (node.fixed && body.visual && body.visual.type === "building" && env.groundMotion) {
             const motion = env.groundMotion;
             node.x = node.restX + (motion.x || 0);
@@ -490,8 +492,8 @@
             node.vx = motion.vx || 0;
             node.vy = motion.vy || 0;
           }
-          node.oldX = node.x - node.vx * h;
-          node.oldY = node.y - node.vy * h;
+          node.oldX = previousX;
+          node.oldY = previousY;
           const force = this._nodeForces(node, body, env, h);
           node.fx += force.fx; node.fy += force.fy;
           if (!node.fixed) {
@@ -517,11 +519,7 @@
         for (let iteration = 0; iteration < this.iterations; iteration++) this._solveSprings(body, h);
         for (const node of body.nodes) {
           if (node.removed) continue;
-          if (node.fixed) {
-            node.oldX = node.x - node.vx * h;
-            node.oldY = node.y - node.vy * h;
-            continue;
-          }
+          if (node.fixed) continue;
           const groundY = Number.isFinite(env.groundY) ? env.groundY : -Infinity;
           if (node.y < groundY + 0.06) {
             node.y = groundY + 0.06;
