@@ -101,7 +101,7 @@
           damping: springProps.damping,
           strength: springProps.strength * (kind === "shear" ? 0.78 : 1),
           compressionStrength: springProps.compressionStrength || springProps.strength * 2.4,
-          kind, broken: false, strain: 0
+          kind, broken: false, strain: 0, seismicFatigue: 0
         };
         body.springs.push(spring);
         body.springLookup.set(this._springKey(body, a, b), spring);
@@ -473,7 +473,7 @@
       }
     }
 
-    _solveSprings(body, dt) {
+    _solveSprings(body, dt, env = {}) {
       for (const spring of body.springs) {
         if (spring.broken) continue;
         const a = spring.a, b = spring.b;
@@ -490,10 +490,21 @@
         const phaseWeakening = averageTemp >= springMat.melt ? 0.08 : 1;
         const charWeakening = 1 - Math.max(a.char, b.char) * 0.76;
         const moistureWeakening = 1 - Math.min(a.moisture, b.moisture) * (body.material === "wood" ? 0.25 : 0.08);
-        const weakening = temperatureWeakening * phaseWeakening * charWeakening * moistureWeakening * 1.45;
-        const exceedsTension = signedStrain > spring.strength * weakening;
-        const exceedsCompression = signedStrain < -(spring.compressionStrength || spring.strength * 2.4) * weakening;
-        if (exceedsTension || exceedsCompression) {
+        const weakening = temperatureWeakening * phaseWeakening * charWeakening * moistureWeakening;
+        const seismic = env.seismicAcceleration;
+        const seismicLoad = seismic
+          ? clamp(Math.hypot(seismic.x || 0, seismic.y || 0) / 22, 0, 2)
+          : 0;
+        // Repeated earthquake strain accumulates fatigue instead of requiring one extreme stretch.
+        if (seismicLoad > 0 && strain > 0.025) {
+          const materialFactor = spring.reinforced ? 0.58 : 1;
+          spring.seismicFatigue += dt * seismicLoad * (strain - 0.025) * 1.4 * materialFactor;
+        } else {
+          spring.seismicFatigue = Math.max(0, spring.seismicFatigue - dt * 0.035);
+        }
+        const exceedsTension = signedStrain > spring.strength * weakening * 1.12;
+        const exceedsCompression = signedStrain < -(spring.compressionStrength || spring.strength * 2.4) * weakening * 1.12;
+        if (exceedsTension || exceedsCompression || spring.seismicFatigue >= 0.32) {
           spring.broken = true;
           continue;
         }
@@ -572,7 +583,7 @@
           nodeTotal++;
           if (node.temp > 100) hotTotal++;
         }
-        for (let iteration = 0; iteration < this.iterations; iteration++) this._solveSprings(body, h);
+        for (let iteration = 0; iteration < this.iterations; iteration++) this._solveSprings(body, h, env);
         for (const node of body.nodes) {
           if (node.removed) continue;
           if (node.fixed) continue;
@@ -589,6 +600,8 @@
             ? (Number.isFinite(env.groundY) ? env.groundY : 0) - body.foundationDepth + node.row * body.spacingY + 0.06
             : (Number.isFinite(env.groundY) ? env.groundY : -Infinity) + 0.06;
           if (body.visual && body.visual.type === "building" && node.y <= velocityFloor + 0.08) {
+            // Remove downward velocity at contact so fallen fragments settle instead of jittering or hovering.
+            if (node.vy < 0) node.vy = 0;
             node.vx *= node.foundation ? 0.08 : 0.18;
           }
           node.vx = clamp(node.vx, -36, 36);
