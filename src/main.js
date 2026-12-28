@@ -27,6 +27,8 @@ let world = null;
 let activeWorld = "city";
 let landMapStyle = "city";
 let cityRandomSeed = 1;
+let cityRandomBuildingCount = 4;
+let generatedRandomBuildingCount = 0;
 let paused = false;
 let speed = 1;
 let lastFrame = 0;
@@ -165,7 +167,11 @@ function buildCity() {
     makeBuilding(7.2, 7, 6);
     makeBuilding(15.1, 4, 5);
     makeCrate(-3.5, 4.5);
-    if (landMapStyle === "city") addRandomCityBuildings(4);
+    if (landMapStyle === "city") {
+      generatedRandomBuildingCount = addRandomCityBuildings(cityRandomBuildingCount);
+    } else {
+      generatedRandomBuildingCount = 0;
+    }
   }
   if (particleWorld) particleWorld.seedSoil(-7.5, 0, 92, "sand");
   if (softMatter) softMatter.createSoilPatch(-11.2, 0.38, 7, 3);
@@ -173,12 +179,16 @@ function buildCity() {
 
 function addRandomCityBuildings(count = 8) {
   let seed = cityRandomSeed >>> 0;
+  let created = 0;
   const random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
   for (let i = 0; i < count; i++) {
     const floors = 2 + Math.floor(random() * 3);
     const columns = 3 + Math.floor(random() * 2);
-    makeBuilding(-25 + i * 6.3 + random() * 1.8, floors, columns);
+    const group = makeBuilding(-25 + i * 6.3 + random() * 1.8, floors, columns);
+    if (group && group.structure) created++;
   }
+  cityRandomSeed = seed;
+  return created;
 }
 
 function addTwinTowersLandmark() {
@@ -1074,10 +1084,15 @@ if (landMapSelect) landMapSelect.addEventListener("change", event => {
 });
 const randomCityButton = document.querySelector("#random-city");
 if (randomCityButton) randomCityButton.addEventListener("click", () => {
-  if (activeWorld !== "city") switchWorld("city");
-  const count = 5 + Math.floor(Math.random() * 7);
-  addRandomCityBuildings(count); updateCount();
-  toast(count + " edificios aleatorios generados");
+  landMapStyle = "city";
+  if (landMapSelect) landMapSelect.value = "city";
+  cityRandomSeed = (cityRandomSeed + 1) >>> 0;
+  cityRandomBuildingCount = 5 + Math.floor(Math.random() * 7);
+  switchWorld("city");
+  updateCount();
+  toast(generatedRandomBuildingCount
+    ? generatedRandomBuildingCount + " edificios aleatorios generados"
+    : "No hay capacidad disponible para más edificios");
 });
 document.querySelector("#earthquake-btn").addEventListener("click", triggerEarthquake);
 document.querySelector("#tsunami-btn").addEventListener("click", triggerTsunami);
@@ -1156,9 +1171,6 @@ document.querySelectorAll("[data-sea-tool]").forEach(button => button.addEventLi
   document.querySelectorAll("[data-particle-tool]").forEach(item => item.classList.remove("active"));
   activeMatterTool = null;
   document.querySelectorAll("[data-matter-tool]").forEach(item => item.classList.remove("active"));
-  activeParticleTool = null;
-  particleWorld?.setEmitter(null);
-  document.querySelectorAll("[data-particle-tool]").forEach(item => item.classList.remove("active"));
   activeSeaTool = button.dataset.seaTool;
   document.querySelectorAll("[data-sea-tool]").forEach(item => item.classList.toggle("active", item === button));
   toast("Herramienta marina: " + button.textContent.trim());
