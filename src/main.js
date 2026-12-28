@@ -881,6 +881,14 @@ canvas.addEventListener("wheel", event => {
 }, { passive: false });
 
 document.querySelectorAll("[data-world]").forEach(button => button.addEventListener("click", () => switchWorld(button.dataset.world)));
+const structureDebugButton = document.querySelector("#structure-debug");
+if (structureDebugButton) structureDebugButton.addEventListener("click", () => {
+  showStructureDebug = !showStructureDebug;
+  structureDebugButton.classList.toggle("active", showStructureDebug);
+  structureDebugButton.textContent = showStructureDebug ? "◉ Ocultar nodos y resortes" : "◎ Mostrar nodos y resortes";
+  toast(showStructureDebug ? "Vista interna activada" : "Vista interna oculta");
+});
+
 document.querySelectorAll("[data-matter-tool]").forEach(button => button.addEventListener("click", () => {
   const tool = button.dataset.matterTool;
   activeMatterTool = activeMatterTool === tool ? null : tool;
