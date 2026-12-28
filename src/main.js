@@ -210,7 +210,8 @@ function switchWorld(type) {
     toast("Océano físico 2D cargado");
   }
   document.querySelectorAll("[data-world]").forEach(button => button.classList.toggle("active", button.dataset.world === type));
-  document.querySelector("#physics-status").textContent = "Planck.js";
+  updateCount();
+  document.querySelector("#physics-status").textContent = "Planck.js + particles";
 }
 
 function damageBuilding(group, hit, plane) {
@@ -636,13 +637,19 @@ function frame(time) {
         seabedY: activeWorld === "ocean" ? -8 : 0,
         surfaceAt: activeWorld === "ocean" && ocean ? x => ocean.surfaceAt(x) : null,
         wind: activeWorld === "ocean" && ocean ? ocean.wind : 0,
-        windDirection: activeWorld === "ocean" && ocean ? ocean.windDirection : 1
+        windDirection: activeWorld === "ocean" && ocean ? ocean.windDirection : 1,
+        liquidPressure: activeWorld === "ocean",
+        time: ocean ? ocean.time : 0
       });
       processImpacts();
       accumulator -= 1 / 60;
     }
   }
   if (selected) updateInspector();
+  if (particleWorld) {
+    const count = document.querySelector("#particle-count");
+    if (count) count.textContent = particleWorld.particles.length;
+  }
   draw(time);
 }
 
