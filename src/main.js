@@ -5,6 +5,13 @@ const toastEl = document.querySelector("#toast");
 const P = window.planck;
 const ocean = window.OceanSimulation ? new window.OceanSimulation() : null;
 let activeSeaTool = "select";
+let selectedShipMaterial = "steel";
+const SHIP_MATERIALS = {
+  steel: { density: 0.72, color: "#39596f", friction: 0.66 },
+  wood: { density: 0.43, color: "#805b3e", friction: 0.78 },
+  aluminium: { density: 0.55, color: "#748b99", friction: 0.58 },
+  composite: { density: 0.49, color: "#476c70", friction: 0.52 }
+};
 
 let world = null;
 let activeWorld = "city";
@@ -106,11 +113,12 @@ function makePlane(x = -10, y = 7.5) {
 }
 
 function makeShip(x = 0, y = 2.3) {
-  const body = world.createDynamicBody({ position: V(x, y), linearDamping: 0.55, angularDamping: 0.9 });
-  body.createFixture(new P.Box(2.65, 0.38), { density: 0.55, friction: 0.65, restitution: 0.02 });
-  body.createFixture({ shape: new P.Box(0.95, 0.42, V(-0.35, 0.63)), density: 0.25, friction: 0.6 });
-  body.createFixture({ shape: new P.Box(0.42, 0.32, V(-1.25, 1.28)), density: 0.18, friction: 0.5 });
-  const entry = addEntry(body, { kind: "ship", label: "Barco", color: "#456d88", width: 5.3, height: 2.1, compartments: [-1.5, -0.5, 0.5, 1.5].map((x, index) => ({ index, x, water: 0, leak: 0, hole: false })) });
+  const material = SHIP_MATERIALS[selectedShipMaterial] || SHIP_MATERIALS.steel;
+  const body = world.createDynamicBody({ position: V(x, y), linearDamping: 0.42, angularDamping: 0.68 });
+  body.createFixture(new P.Box(2.65, 0.38), { density: material.density, friction: material.friction, restitution: 0.025 });
+  body.createFixture({ shape: new P.Box(0.95, 0.42, V(-0.35, 0.63)), density: material.density * 0.46, friction: material.friction });
+  body.createFixture({ shape: new P.Box(0.42, 0.32, V(-1.25, 1.28)), density: material.density * 0.32, friction: material.friction });
+  const entry = addEntry(body, { kind: "ship", label: "Barco", color: material.color, material: selectedShipMaterial, width: 5.3, height: 2.1, compartments: [-1.5, -0.5, 0.5, 1.5].map((x, index) => ({ index, x, water: 0, leak: 0, hole: false })) });
   if (ocean) ocean.registerShip(entry);
   return entry;
 }
@@ -408,6 +416,17 @@ function drawGround() {
     const dash = Math.max(18, view.scale * 0.7);
     const offset = ((view.x * view.scale * 0.4) % (dash * 2));
     for (let x = -dash * 2 - offset; x < viewWidth; x += dash * 2) ctx.fillRect(x, roadY + Math.max(15, view.scale * 0.68), dash, 2);
+  } else {
+    ctx.fillStyle = "rgba(41,54,48,0.48)";
+    for (let i = 0; i < 34; i++) {
+      const x = ((i * 97 - view.x * 1.8) % (viewWidth + 90) + viewWidth + 90) % (viewWidth + 90) - 45;
+      const rockW = 5 + (i * 13 % 18);
+      ctx.beginPath(); ctx.ellipse(x, p.y - 2, rockW, 3 + (i % 4), 0, Math.PI, 0); ctx.fill();
+      if (i % 3 === 0) {
+        ctx.strokeStyle = "rgba(58,103,84,0.8)"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(x, p.y - 2); ctx.quadraticCurveTo(x - 8, p.y - 20, x - 4, p.y - 28); ctx.moveTo(x, p.y - 2); ctx.quadraticCurveTo(x + 8, p.y - 16, x + 5, p.y - 24); ctx.stroke();
+      }
+    }
   }
 }
 
@@ -455,7 +474,7 @@ function drawEntry(entry) {
     ctx.fillStyle = "#314b5d";
     ctx.beginPath(); ctx.arc(w * 0.27, 0, h * 0.1, 0, Math.PI * 2); ctx.fill();
   } else if (entry.kind === "ship") {
-    ctx.fillStyle = "#314d63";
+    ctx.fillStyle = entry.color || "#314d63";
     ctx.strokeStyle = "#e5eef0";
     ctx.lineWidth = 1.5;
     ctx.beginPath();
@@ -476,8 +495,12 @@ function drawEntry(entry) {
     ctx.fillRect(w * 0.11, -h * 0.68, w * 0.12, h * 0.2);
     ctx.fillStyle = "#f0eee4";
     for (let i = 0; i < 7; i++) ctx.fillRect(-w * 0.22 + i * w * 0.066, -h * 0.48, Math.max(2, w * 0.028), h * 0.09);
-    ctx.fillStyle = "#a94f43";
+    ctx.fillStyle = entry.material === "wood" ? "#4d382a" : "#a94f43";
     ctx.fillRect(-w * 0.39, h * 0.2, w * 0.77, h * 0.055);
+    if (entry.material === "wood") {
+      ctx.strokeStyle = "rgba(229,190,139,0.5)"; ctx.lineWidth = 1;
+      for (let i = 0; i < 5; i++) { ctx.beginPath(); ctx.moveTo(-w * 0.34, h * (0.015 + i * 0.038)); ctx.lineTo(w * 0.31, h * (0.015 + i * 0.038)); ctx.stroke(); }
+    }
     if (entry.compartments) {
       for (const compartment of entry.compartments) {
         const fill = clamp(compartment.water, 0, 1);
@@ -717,23 +740,46 @@ if (weatherSelect && ocean) weatherSelect.addEventListener("change", event => {
   document.querySelector("#wave-value").textContent = ocean.waveHeight.toFixed(2);
   document.querySelector("#wind-value").textContent = String(Math.round(ocean.wind));
   document.querySelector("#rain-value").textContent = Math.round(ocean.rain * 100) + "%";
+  document.querySelector("#sea-level-value").textContent = ocean.seaLevel.toFixed(1);
+  document.querySelector("#wave-speed-value").textContent = ocean.waveSpeed.toFixed(1) + "×";
   toast("Clima: " + event.target.options[event.target.selectedIndex].text);
 });
 document.querySelector("#wave-height").addEventListener("input", event => {
   const value = Number(event.target.value);
   if (ocean) { ocean.configure({ waveHeight: value }); ocean.weather = "custom"; }
   document.querySelector("#wave-value").textContent = value.toFixed(2);
-  weatherSelect.value = "breezy";
+  weatherSelect.value = "custom";
+});
+document.querySelector("#wave-speed").addEventListener("input", event => {
+  const value = Number(event.target.value);
+  if (ocean) { ocean.configure({ waveSpeed: value }); ocean.weather = "custom"; }
+  document.querySelector("#wave-speed-value").textContent = value.toFixed(1) + "×";
+  weatherSelect.value = "custom";
+});
+document.querySelector("#sea-level").addEventListener("input", event => {
+  const value = Number(event.target.value);
+  if (ocean) { ocean.configure({ seaLevel: value }); ocean.weather = "custom"; }
+  document.querySelector("#sea-level-value").textContent = value.toFixed(1);
+  weatherSelect.value = "custom";
+});
+document.querySelector("#wind-direction").addEventListener("change", event => {
+  if (ocean) ocean.setWindDirection(Number(event.target.value));
+});
+document.querySelector("#ship-material").addEventListener("change", event => {
+  selectedShipMaterial = event.target.value;
+  toast("Material de casco para nuevos barcos: " + event.target.options[event.target.selectedIndex].text);
 });
 document.querySelector("#wind").addEventListener("input", event => {
   const value = Number(event.target.value);
   if (ocean) { ocean.configure({ wind: value }); ocean.weather = "custom"; }
   document.querySelector("#wind-value").textContent = String(value);
+  weatherSelect.value = "custom";
 });
 document.querySelector("#rain").addEventListener("input", event => {
   const value = Number(event.target.value);
   if (ocean) { ocean.configure({ rain: value }); ocean.weather = "custom"; }
   document.querySelector("#rain-value").textContent = Math.round(value * 100) + "%";
+  weatherSelect.value = "custom";
 });
 document.querySelector("#speed").addEventListener("input", event => {
   speed = Number(event.target.value);
