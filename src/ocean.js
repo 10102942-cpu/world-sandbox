@@ -1,0 +1,278 @@
+/* WORLD SANDBOX · Ocean simulation layer
+   Lightweight 2D approximation designed for Planck.js and Canvas. */
+(() => {
+  class OceanSimulation {
+    constructor() {
+      this.time = 0;
+      this.waveHeight = 0.32;
+      this.waveSpeed = 1;
+      this.wind = 2;
+      this.windDirection = 1;
+      this.rain = 0;
+      this.weather = "calm";
+      this.wakes = [];
+      this.bubbles = [];
+      this.lightning = 0;
+      this.lightningClock = 8;
+      this.lastShipX = new WeakMap();
+    }
+
+    configure(options = {}) {
+      if (Number.isFinite(options.waveHeight)) this.waveHeight = Math.max(0, Math.min(1.8, options.waveHeight));
+      if (Number.isFinite(options.waveSpeed)) this.waveSpeed = Math.max(0.2, Math.min(2.5, options.waveSpeed));
+      if (Number.isFinite(options.wind)) this.wind = Math.max(0, Math.min(30, options.wind));
+      if (Number.isFinite(options.rain)) this.rain = Math.max(0, Math.min(1, options.rain));
+      if (options.weather) this.weather = options.weather;
+    }
+
+    setWeather(weather) {
+      this.weather = weather;
+      if (weather === "calm") {
+        this.configure({ waveHeight: 0.18, wind: 1.5, rain: 0 });
+      } else if (weather === "breezy") {
+        this.configure({ waveHeight: 0.42, wind: 8, rain: 0.04 });
+      } else if (weather === "storm") {
+        this.configure({ waveHeight: 1.05, wind: 22, rain: 0.72 });
+      }
+    }
+
+    surfaceAt(x) {
+      const t = this.time;
+      let y = this.waveHeight * (
+        0.62 * Math.sin(x * 0.18 - t * this.waveSpeed * 1.15) +
+        0.25 * Math.sin(x * 0.075 + t * this.waveSpeed * 0.68) +
+        0.13 * Math.sin(x * 0.31 - t * this.waveSpeed * 0.52)
+      );
+      for (const wake of this.wakes) {
+        const dx = x - wake.x - wake.direction * (wake.age * 2.4);
+        const envelope = Math.exp(-(dx * dx) / (wake.width * wake.width)) * Math.max(0, 1 - wake.age / wake.life);
+        y += Math.sin(dx * 3.1 - wake.age * 5.2) * wake.amplitude * envelope;
+      }
+      return y;
+    }
+
+    addWave(x, strength = 1) {
+      this.wakes.push({
+        x, age: 0, life: 8,
+        amplitude: Math.max(0.12, Math.min(1.25, strength)),
+        width: 2.2 + strength * 2,
+        direction: Math.random() < 0.5 ? -1 : 1
+      });
+      if (this.wakes.length > 50) this.wakes.shift();
+    }
+
+    addBubble(x, y, amount = 3) {
+      for (let i = 0; i < amount; i++) {
+        this.bubbles.push({
+          x: x + (Math.random() - 0.5) * 0.28,
+          y: y + (Math.random() - 0.5) * 0.25,
+          radius: 0.025 + Math.random() * 0.055,
+          velocity: 0.22 + Math.random() * 0.5,
+          drift: (Math.random() - 0.5) * 0.14,
+          life: 2.5 + Math.random() * 2
+        });
+      }
+    }
+
+    registerShip(entry) {
+      if (!entry.compartments) {
+        entry.compartments = [-1.5, -0.5, 0.5, 1.5].map((x, index) => ({
+          index, x, water: 0, leak: 0, hole: false
+        }));
+      }
+      entry.lastWakeX = entry.body.getPosition().x;
+    }
+
+    openLeak(entry, worldPoint) {
+      if (!entry || entry.kind !== "ship") return false;
+      this.registerShip(entry);
+      const p = entry.body.getPosition();
+      const a = entry.body.getAngle();
+      const dx = worldPoint.x - p.x;
+      const dy = worldPoint.y - p.y;
+      const localX = dx * Math.cos(a) + dy * Math.sin(a);
+      const compartment = entry.compartments.reduce((best, c) =>
+        Math.abs(c.x - localX) < Math.abs(best.x - localX) ? c : best, entry.compartments[0]);
+      compartment.leak = Math.min(1, compartment.leak + 0.55);
+      compartment.hole = true;
+      return true;
+    }
+
+    pump(entry, amount = 0.36) {
+      if (!entry || entry.kind !== "ship") return 0;
+      let removed = 0;
+      for (const compartment of entry.compartments || []) {
+        const before = compartment.water;
+        compartment.water = Math.max(0, compartment.water - amount);
+        removed += before - compartment.water;
+      }
+      return removed;
+    }
+
+    repair(entry) {
+      if (!entry || entry.kind !== "ship") return false;
+      for (const compartment of entry.compartments || []) {
+        compartment.leak = 0;
+        compartment.hole = false;
+      }
+      return true;
+    }
+
+    step(entries, dt) {
+      this.time += dt;
+      this.lightningClock -= dt;
+      if (this.lightningClock <= 0 && this.weather === "storm") {
+        this.lightning = 0.16;
+        this.lightningClock = 5 + Math.random() * 10;
+      }
+      this.lightning = Math.max(0, this.lightning - dt);
+      for (const wake of this.wakes) wake.age += dt;
+      this.wakes = this.wakes.filter(w => w.age < w.life);
+      for (const bubble of this.bubbles) {
+        bubble.y += bubble.velocity * dt;
+        bubble.x += bubble.drift * dt;
+        bubble.life -= dt;
+      }
+      this.bubbles = this.bubbles.filter(b => b.life > 0 && b.y < 5);
+      for (const entry of entries) {
+        if (entry.removed || entry.kind !== "ship") continue;
+        this.registerShip(entry);
+        const body = entry.body;
+        const p = body.getPosition();
+        const v = body.getLinearVelocity();
+        const speed = Math.hypot(v.x, v.y);
+        if (Math.abs(p.x - entry.lastWakeX) > 0.20 && Math.abs(v.x) > 1.1) {
+          this.addWake(p.x, Math.min(0.3, Math.abs(v.x) * 0.018), Math.sign(v.x));
+          entry.lastWakeX = p.x;
+        }
+
+        let wetSamples = 0;
+        for (const localX of [-2.0, -0.72, 0.72, 2.0]) {
+          const localY = -0.29;
+          const wx = p.x + Math.cos(body.getAngle()) * localX - Math.sin(body.getAngle()) * localY;
+          const wy = p.y + Math.sin(body.getAngle()) * localX + Math.cos(body.getAngle()) * localY;
+          const surface = this.surfaceAt(wx);
+          const depth = surface - wy;
+          const submerged = Math.max(0, Math.min(1, depth / 0.62));
+          if (submerged > 0) wetSamples++;
+          if (submerged > 0) {
+            const lift = 13.2 * submerged;
+            const dragX = Math.max(-8, Math.min(8, -v.x * 1.15 * submerged));
+            const dragY = Math.max(-7, Math.min(7, -v.y * 0.75 * submerged));
+            const point = body.getWorldPoint({ x: localX, y: localY });
+            body.applyForce({ x: dragX, y: lift + dragY }, point, true);
+            const current = Math.sin(this.time * 0.18 + wx * 0.03) * 0.22;
+            body.applyForce({ x: current * submerged, y: 0 }, point, true);
+          }
+        }
+
+        const exposed = Math.max(0.15, 1 - wetSamples / 5);
+        if (this.wind > 0) {
+          const windForce = Math.min(7, this.wind * this.wind * 0.008) * exposed;
+          body.applyForceToCenter({ x: this.windDirection * windForce, y: 0 }, true);
+        }
+
+        for (const compartment of entry.compartments) {
+          const localX = compartment.x;
+          const localY = -0.12;
+          const point = body.getWorldPoint({ x: localX, y: localY });
+          const depth = Math.max(0, this.surfaceAt(point.x) - point.y);
+          if (compartment.leak > 0 && depth > 0) {
+            const pressureFactor = Math.min(2.4, 0.55 + depth * 0.42);
+            const previousWater = compartment.water;
+            compartment.water = Math.min(1, compartment.water + compartment.leak * pressureFactor * dt * 0.13);
+            if (compartment.water > previousWater && Math.random() < 0.055) this.addBubble(point.x, point.y, 1);
+          }
+          if (compartment.water > 0) {
+            const waterWeight = compartment.water * 7.5;
+            body.applyForce({ x: 0, y: -waterWeight }, point, true);
+            if (compartment.water > 0.88 && Math.random() < 0.015) this.addBubble(point.x, point.y, 2);
+          }
+        }
+      }
+    }
+
+    addWake(x, amplitude, direction) {
+      this.wakes.push({
+        x, age: 0, life: 5.5, amplitude: Math.max(0.06, amplitude),
+        width: 1.7, direction: direction || 1
+      });
+      if (this.wakes.length > 70) this.wakes.shift();
+    }
+
+    draw(ctx, width, height, view, viewScale, worldToScreen, now) {
+      const surfaceY = x => worldToScreen(view.x + (x - width / 2) / viewScale, this.surfaceAt(view.x + (x - width / 2) / viewScale)).y;
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(0, surfaceY(0));
+      for (let x = 0; x <= width + 8; x += 8) ctx.lineTo(x, surfaceY(x));
+      ctx.lineTo(width, height);
+      ctx.lineTo(0, height);
+      ctx.closePath();
+      const topY = surfaceY(width * 0.5);
+      const water = ctx.createLinearGradient(0, topY, 0, height);
+      water.addColorStop(0, "rgba(64,157,187,0.78)");
+      water.addColorStop(0.28, "rgba(31,119,160,0.88)");
+      water.addColorStop(1, "rgba(7,49,83,0.98)");
+      ctx.fillStyle = water;
+      ctx.fill();
+      ctx.strokeStyle = "rgba(224,249,249,0.9)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.save();
+      ctx.beginPath();
+      for (let x = 0; x <= width + 8; x += 8) {
+        const y = surfaceY(x);
+        if (x === 0) ctx.moveTo(x, y + 4); else ctx.lineTo(x, y + 4);
+      }
+      ctx.lineTo(width, height);
+      ctx.lineTo(0, height);
+      ctx.closePath();
+      ctx.clip();
+      for (let row = 0; row < 12; row++) {
+        const depthY = 18 + row * 18;
+        ctx.strokeStyle = `rgba(191,235,240,${0.15 - row * 0.008})`;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let x = 0; x <= width + 8; x += 8) {
+          const worldX = view.x + (x - width / 2) / viewScale;
+          const y = surfaceY(x) + depthY + Math.sin(worldX * 0.42 + this.time * 1.4 + row) * (1 + row * 0.05);
+          if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+      for (const bubble of this.bubbles) {
+        const screen = worldToScreen(bubble.x, bubble.y);
+        if (screen.y < 0 || screen.y > height) continue;
+        ctx.beginPath();
+        ctx.arc(screen.x, screen.y, Math.max(1, bubble.radius * viewScale), 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(209,244,246,0.48)";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      if (this.rain > 0.02) {
+        const count = Math.floor(this.rain * 90);
+        ctx.strokeStyle = `rgba(224,241,246,${0.16 + this.rain * 0.22})`;
+        ctx.lineWidth = 1;
+        for (let i = 0; i < count; i++) {
+          const x = (i * 83 + now * (0.08 + this.wind * 0.012)) % (width + 20);
+          const y = (i * 47 + now * (0.35 + this.wind * 0.025)) % (height + 20);
+          ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 3 - this.wind * 0.08, y + 10 + this.rain * 7); ctx.stroke();
+        }
+      }
+      if (this.lightning > 0) {
+        ctx.fillStyle = `rgba(226,241,255,${this.lightning * 0.75})`;
+        ctx.fillRect(0, 0, width, height);
+      }
+      if (this.weather !== "calm") {
+        ctx.fillStyle = "rgba(32,55,71,0.10)";
+        ctx.fillRect(0, 0, width, height * 0.22);
+      }
+      ctx.restore();
+    }
+  }
+
+  window.OceanSimulation = OceanSimulation;
+})();
