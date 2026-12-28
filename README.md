@@ -2,7 +2,7 @@
 
 A browser-based 2D physics sandbox for experimenting with deformable matter, water, soil, ships, buildings, aircraft, people and environmental simulations.
 
-## Current prototype (0.5.0)
+## Current prototype (0.6.0)
 
 Technical notes: [mass-spring and multiphysics engine](docs/MASS_SPRING_ENGINE.md) · [maritime simulation](docs/OCEAN_SIMULATION.md).
 
@@ -14,14 +14,16 @@ Technical notes: [mass-spring and multiphysics engine](docs/MASS_SPRING_ENGINE.m
 - Spring connections can break under excessive strain; individual nodes can be dragged or pinned.
 - Material parameters include density, stiffness, strength, damping, water permeability, thermal conductivity, heat capacity, thermal expansion, ignition/melting thresholds, and air/water drag.
 - Thermal system: heat input, heat conduction through connected nodes, expansion, combustion/char for combustible materials, and spring weakening at high temperatures.
-- Air system: airflow drag and a small approximate lift force on exposed nodes.
+- Atmosphere: a world-wide air field with sea-level reference density (1.225 kg/m³), wind shear/gusts, aerodynamic drag on moving objects and approximate wing lift on aircraft.
+- Gravity: shared terrestrial acceleration of 9.81 m/s² by default, applied to rigid bodies, connected solids and loose particles; a multiplier control adjusts it.
 - Water coupling: buoyancy from displaced volume, water drag, wetness/permeability and added moisture mass.
 
 ### Land and sea particles
 - Free granular particles for sand and soil, which fall, collide and settle.
 - Free water particles with local neighbor separation, viscosity and hydrostatic support approximations.
 - A connected cohesive soil patch in the city scene.
-- Ships and buildings are now composed of connected mass nodes and springs; their visible hull/facade is a separate skin that follows the deforming structure.
+- Ships and buildings are composed of connected mass nodes and springs; their visible hull/facade is a separate skin that follows the deforming structure.
+- Buildings have a denser structural grid and more detailed procedural facades: window frames and reflections, floor bands, entrances, vertical facade piers, occasional balconies and roof parapets/fixtures.
 - A Chromebook-oriented budget of up to 700 free particles and 640 connected solid nodes.
 
 ### Maritime simulation
@@ -29,10 +31,14 @@ Technical notes: [mass-spring and multiphysics engine](docs/MASS_SPRING_ENGINE.m
 - Ship buoyancy, water drag, wind loading, wakes, foam, spray and bubbles.
 - Calm, windy and storm weather presets, rain and lightning flashes.
 - Simplified floodable compartments, leaks, pumping and hull sealing.
-- Vortex tool, seabed rocks/vegetation and silt puffs.
+- Vortex and tsunami events: a long traveling crest/trough raises the water surface and drives a current through the flexible hull and ship samples.
+- Seabed rocks/vegetation and silt puffs.
 - Steel and wood hull structures; aluminium/composite presets currently use the simplified steel structural parameters.
 
 ### Tools
+- **Eventos naturales:** starts a ground-shaking earthquake in Ciudad or a propagating maremoto in Mar; an intensity control changes event strength.
+- **Gravedad:** terrestrial 9.81 m/s² is the default; adjust the multiplier to experiment.
+- **Aire y aerodinámica:** global wind speed/direction, optional flow-line visualization, air drag and approximate aircraft lift.
 - **Estructura interna:** shows or hides the otherwise invisible nodes and springs for debugging.
 - Ships and buildings use their mass-spring mesh as their physical composition, with separate rendered hull/facade skins.
 - Drag nodes in a spring mesh to deform it.
@@ -66,12 +72,12 @@ The project uses browser scripts and CDN dependencies. Open it through GitHub Pa
 
 This is an independent, game-oriented approximation inspired by the broad multiphysics approach of Floating Sandbox; it does not reuse its source code and is not a complete reproduction. The original project has a much more extensively optimized particle network and additional systems.
 
-Ships and buildings currently use coarse grid meshes with separate visible skins, not pixel-to-particle PNG importing. Spring-mesh collisions against rigid objects use approximate bounds; fracture currently opens holes and loosens the connected mesh, but disconnected pieces are not yet managed as fully independent bodies. The water particles use local position projection, not a full Navier–Stokes/SPH solver; the ocean surface is procedural rather than a full shallow-water-equation simulation. Air lift is an approximation. Melting weakens connections but does not yet create a flowing molten phase. The electrical/rope layers, full material library, advanced ShipBuilder, water transfer between every compartment, and advanced NPC routines are not implemented yet.
+Ships and buildings currently use coarse grid meshes with separate visible skins, not pixel-to-particle PNG importing. Spring-mesh collisions against rigid objects use approximate bounds; fracture currently opens holes and loosens the connected mesh, but disconnected pieces are not yet managed as fully independent bodies. The water particles use local position projection, not a full Navier–Stokes/SPH solver; the ocean surface and maremoto propagation are game-oriented wave models, not a full shallow-water-equation or coastal-inundation solver. Atmospheric forces use physical air-density and dynamic-pressure relationships, but are scaled to the prototype's game masses and are not CFD or a flight-certified aerodynamic model. Earthquake ground motion is a controllable simplified oscillation, not a geophysical prediction. Melting weakens connections but does not yet create a flowing molten phase. The electrical/rope layers, full material library, advanced ShipBuilder, water transfer between every compartment, and advanced NPC routines are not implemented yet.
 
 ## Next milestones
 
 1. Replace coarse structure grids with editable pixel/material maps and independent texture layers.
-2. Improve fluid pressure, wave/body coupling and water transfer between compartments.
+2. Improve tsunami run-up, coastal flooding, fluid pressure, wave/body coupling and water transfer between compartments.
 3. Add stronger topological fracture, slicing and independent fragment handling.
 4. Add more detailed soil cohesion, settling and erosion.
 5. Expand heat, fire, melting, corrosion and electrical systems.
