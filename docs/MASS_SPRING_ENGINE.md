@@ -1,0 +1,80 @@
+# Mass-spring and multiphysics engine
+
+## Reference architecture
+
+Floating Sandbox's public technical description identifies its solid-body model as a mass-spring-damper network. Points carry mass; spring-damper pairs connect neighboring points. Spring forces depend on extension (Hooke's law), while dampers oppose relative endpoint motion. Gravity, buoyancy and user-applied forces act on the points. Material properties determine node and spring behavior.
+
+The project's public README also describes water entering bodies under gravity and pressure gradients, adding mass to wet points. Its ocean uses modified shallow-water equations coupled to floating bodies. The public technical overview describes pixel-based body construction, with springs connecting neighboring pixels.
+
+WORLD SANDBOX uses an independent, smaller browser implementation of these ideas; it does not port or reuse Floating Sandbox source code.
+
+## Connected solid particles
+
+`src/soft-matter.js` implements the `SoftMatterWorld` solver.
+
+Each solid node stores:
+- Position, velocity, mass and displaced volume.
+- Temperature, moisture/wetness and char state.
+- Material identity and pin/fixed state.
+
+Each connection stores:
+- Rest length and current strain.
+- Stiffness and damping.
+- Strength/break threshold.
+- Structural, shear or bending classification.
+
+The grid builder connects horizontal and vertical neighbors, diagonal shear neighbors, and longer-range bending neighbors. This makes a patch resist translation, shear and bending instead of behaving as a set of independent dots.
+
+Spring forces use a Hooke-style extension term plus a damper term based on relative velocity. A small number of iterative positional corrections is also applied each step to improve stability in a browser-friendly solver. When strain exceeds the connection's material-dependent threshold, that spring is marked broken. The renderer omits broken connections and cells whose supporting diagonal is gone.
+
+The default City scene contains a cohesive soil patch. The Sea scene contains a flexible hull mesh. The **Malla de resortes** button adds another soil patch or flexible hull depending on the active scene.
+
+## Fluid coupling
+
+`src/particles.js` holds free particles:
+- **Water:** local separation, pressure support and viscosity approximations.
+- **Sand and soil:** granular particles affected by gravity, contact and friction.
+
+The particle system is separate from the mass-spring graph: fluids and loose grains are not connected to each other by solid springs. The solid nodes can nevertheless interact with the fluid environment through buoyancy, water drag, wetness, permeability and added moisture mass. Fluid particles also collide against approximate bounds of spring-mesh bodies.
+
+This is a lightweight position-based particle approximation. It is not a complete Navier–Stokes or SPH solver.
+
+## Thermodynamics
+
+Material data includes thermal conductivity, heat capacity, expansion coefficient, ignition and melting thresholds.
+
+The **Aplicar calor** tool raises nearby node temperatures. Heat diffuses along intact spring connections; heat capacity changes the temperature response. Thermal expansion alters spring rest lengths. Combustible wood can ignite, char and lose some mass; high temperatures weaken connections. Melting thresholds weaken a connection network, but flowing molten material is not yet simulated.
+
+## Aerodynamics
+
+Exposed nodes receive drag from relative airflow. A small lift component acts on exposed upper nodes. The wind vector is supplied by the active environment; in the Sea scene it follows the wind strength and direction controls.
+
+This is a simplified aerodynamic model, not a full computational fluid dynamics or aircraft-flight model.
+
+## Interaction tools
+
+- Drag a node to deform its connected body.
+- **Romper conexiones** breaks nearby springs.
+- **Aplicar calor** changes the thermal state of nearby nodes.
+- **Fijar / soltar nodo** pins or releases a selected node.
+- Free water, sand and soil emitters create granular/liquid particles independently of the solid network.
+
+## Runtime limits and known approximations
+
+The current budgets are 640 connected solid nodes and 700 free particles. These limits keep the prototype more practical on modest Chromebooks.
+
+Rigid-object contacts for spring nodes and water particles use approximate bounding regions, not full polygon/mesh collision. The ocean surface is still procedural; it is not yet the shallow-water-equation solver described by Floating Sandbox. The current hull is a small demonstration grid, not a full ship assembled from imported pixels. Spring fracture is local; disconnected fragments and changing mesh topology still need more work.
+
+## Next steps
+
+1. Create hull and building networks from editable material maps.
+2. Improve boundary detection and collision response for torn meshes.
+3. Replace approximate ocean waves with a shallow-water grid coupled to objects.
+4. Improve fluid pressure and mass transfer into individual compartments.
+5. Add heat-driven phase changes, corrosion, material erosion and electrical/rope layers.
+
+## References
+
+- Floating Sandbox public project overview and implementation notes: https://github.com/GabrieleGiuseppini/Floating-Sandbox
+- Public technical overview of mass-spring-damper bodies and flood mass: https://github-wiki-see.page/m/GabrieleGiuseppini/Floating-Sandbox/wiki/Technical-Overview
+- Public release notes, including aerodynamic materials and ocean effects: https://github.com/GabrieleGiuseppini/Floating-Sandbox/releases
