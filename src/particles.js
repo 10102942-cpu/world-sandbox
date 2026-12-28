@@ -206,8 +206,27 @@
               let dy = b.y - a.y;
               const distanceSq = dx * dx + dy * dy;
               const target = a.radius + b.radius;
-              if (distanceSq >= target * target || distanceSq < 1e-9) continue;
+              if (distanceSq < 1e-9) continue;
               const distance = Math.sqrt(distanceSq);
+              if (a.kind === "water" && distance < 0.78) {
+                const viscosity = 0.055 * (1 - distance / 0.78);
+                const avgX = (a.vx + b.vx) * 0.5;
+                const avgY = (a.vy + b.vy) * 0.5;
+                a.vx += (avgX - a.vx) * viscosity;
+                a.vy += (avgY - a.vy) * viscosity;
+                b.vx += (avgX - b.vx) * viscosity;
+                b.vy += (avgY - b.vy) * viscosity;
+                if (distance > target && distance < target + 0.12) {
+                  const cohesion = (distance - target) * 0.008;
+                  const nx = dx / distance;
+                  const ny = dy / distance;
+                  a.vx += nx * cohesion;
+                  a.vy += ny * cohesion;
+                  b.vx -= nx * cohesion;
+                  b.vy -= ny * cohesion;
+                }
+              }
+              if (distanceSq >= target * target) continue;
               const nx = dx / distance;
               const ny = dy / distance;
               const overlap = target - distance;
@@ -253,9 +272,21 @@
       const h = safeDt / substeps;
       for (let sub = 0; sub < substeps; sub++) {
         for (const p of this.particles) {
-          const gravity = p.kind === "water" ? 8.6 : 9.81;
-          p.vy -= gravity * h;
-          if (p.kind === "water" && Number.isFinite(options.wind)) p.vx += options.wind * 0.0015 * h * (options.windDirection || 1);
+          const gravity = 9.81;
+          if (p.kind === "water" && options.liquidPressure) {
+            // Hydrostatic support counters most gravity so the liquid remains a volume.
+            p.vy -= gravity * h;
+            p.vy += gravity * 0.985 * h;
+            if (typeof options.surfaceAt === "function") {
+              const depth = Math.max(0, options.surfaceAt(p.x) - p.y);
+              const waveDrift = Math.sin(p.x * 0.18 + (options.time || 0) * 0.45) * 0.16;
+              p.vx += (waveDrift + (options.wind || 0) * 0.0015 * (options.windDirection || 1)) * h;
+              if (depth < 0.8) p.vy += Math.sin((options.time || 0) * 1.2 + p.x * 0.2) * 0.11 * h;
+            }
+          } else {
+            p.vy -= gravity * h;
+            if (p.kind === "water" && Number.isFinite(options.wind)) p.vx += options.wind * 0.0015 * h * (options.windDirection || 1);
+          }
           p.vx *= p.drag;
           p.vy *= p.drag;
           const maxSpeed = p.kind === "water" ? 15 : 18;
