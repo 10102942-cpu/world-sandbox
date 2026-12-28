@@ -84,7 +84,7 @@
           index, x, water: 0, leak: 0, hole: false
         }));
       }
-      entry.lastWakeX = entry.body.getPosition().x;
+      if (!Number.isFinite(entry.lastWakeX)) entry.lastWakeX = entry.body.getPosition().x;
     }
 
     openLeak(entry, worldPoint) {
@@ -215,9 +215,9 @@
       ctx.closePath();
       const topY = surfaceY(width * 0.5);
       const water = ctx.createLinearGradient(0, topY, 0, height);
-      water.addColorStop(0, "rgba(64,157,187,0.78)");
-      water.addColorStop(0.28, "rgba(31,119,160,0.88)");
-      water.addColorStop(1, "rgba(7,49,83,0.98)");
+      water.addColorStop(0, "rgba(64,157,187,0.65)");
+      water.addColorStop(0.28, "rgba(31,119,160,0.76)");
+      water.addColorStop(1, "rgba(7,49,83,0.88)");
       ctx.fillStyle = water;
       ctx.fill();
       ctx.strokeStyle = "rgba(224,249,249,0.9)";
