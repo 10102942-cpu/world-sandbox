@@ -3,6 +3,8 @@ const ctx = canvas.getContext("2d");
 const statusEl = document.querySelector("#engine-status");
 const toastEl = document.querySelector("#toast");
 const P = window.planck;
+const ocean = window.OceanSimulation ? new window.OceanSimulation() : null;
+let activeSeaTool = "select";
 
 let world = null;
 let activeWorld = "city";
@@ -108,7 +110,9 @@ function makeShip(x = 0, y = 2.3) {
   body.createFixture(new P.Box(2.65, 0.38), { density: 0.55, friction: 0.65, restitution: 0.02 });
   body.createFixture({ shape: new P.Box(0.95, 0.42, V(-0.35, 0.63)), density: 0.25, friction: 0.6 });
   body.createFixture({ shape: new P.Box(0.42, 0.32, V(-1.25, 1.28)), density: 0.18, friction: 0.5 });
-  return addEntry(body, { kind: "ship", label: "Barco", color: "#456d88", width: 5.3, height: 2.1 });
+  const entry = addEntry(body, { kind: "ship", label: "Barco", color: "#456d88", width: 5.3, height: 2.1, compartments: [-1.5, -0.5, 0.5, 1.5].map((x, index) => ({ index, x, water: 0, leak: 0, hole: false })) });
+  if (ocean) ocean.registerShip(entry);
+  return entry;
 }
 
 function makeCrate(x = 0, y = 9) {
@@ -132,8 +136,9 @@ function buildCity() {
 
 function buildOcean() {
   makeGround(-8);
-  makeShip(-1.5, 2.1);
-  makeShip(7, 2.8);
+  makeShip(-2.3, 1.5);
+  makeShip(7.2, 2.1);
+  makeNPC(-1.1, 2.9);
 }
 
 function clearWorld() {
@@ -163,6 +168,12 @@ function switchWorld(type) {
     if (a && b && a.kind === "plane" && b.kind === "buildingPart") pendingImpacts.push({ group: b.group, hit: b, plane: a });
     if (b && a && b.kind === "plane" && a.kind === "buildingPart") pendingImpacts.push({ group: a.group, hit: a, plane: b });
   });
+  if (ocean) {
+    ocean.time = 0;
+    ocean.wakes = [];
+    ocean.bubbles = [];
+  }
+  document.querySelector("#ocean-controls").hidden = type !== "ocean";
   if (type === "city") {
     buildCity();
     document.querySelector("#scene-name").textContent = "CIUDAD / ESCENARIO 01";
@@ -170,7 +181,9 @@ function switchWorld(type) {
   } else {
     buildOcean();
     document.querySelector("#scene-name").textContent = "MAR / ESCENARIO 01";
-    toast("Escenario marítimo 2D cargado");
+    activeSeaTool = "select";
+    document.querySelectorAll("[data-sea-tool]").forEach(button => button.classList.toggle("active", button.dataset.seaTool === "select"));
+    toast("Océano físico 2D cargado");
   }
   document.querySelectorAll("[data-world]").forEach(button => button.classList.toggle("active", button.dataset.world === type));
   document.querySelector("#physics-status").textContent = "Planck.js";
@@ -215,6 +228,13 @@ function processImpacts() {
 
 function repairBuildings() {
   let repaired = 0;
+  let sealedShips = 0;
+  for (const entry of entries) {
+    if (entry.kind === "ship" && ocean) {
+      ocean.repair(entry);
+      sealedShips++;
+    }
+  }
   for (const group of buildingGroups) {
     for (const part of group.parts) {
       if (part.removed) continue;
@@ -226,7 +246,7 @@ function repairBuildings() {
       repaired++;
     }
   }
-  toast(repaired ? "Edificios restaurados" : "No hay edificios que reparar");
+  toast(repaired || sealedShips ? "Reparación completada · " + sealedShips + " cascos sellados" : "No hay estructuras que reparar");
 }
 
 function showSelection(entry) {
@@ -251,6 +271,11 @@ function updateInspector() {
   const moving = Math.hypot(v.x, v.y) > 0.25;
   const state = document.querySelector("#object-state");
   state.textContent = moving ? "En movimiento" : "En reposo";
+  if (selected.kind === "ship" && selected.compartments) {
+    const flooded = selected.compartments.reduce((sum, c) => sum + c.water, 0) / selected.compartments.length;
+    document.querySelector("#selection-detail").textContent = "Inundación: " + Math.round(flooded * 100) + "% · Vías abiertas: " + selected.compartments.filter(c => c.leak > 0).length;
+    document.querySelector("#flood-readout").textContent = Math.round(flooded * 100) + "%";
+  }
   state.className = moving ? "" : "good";
   document.querySelector("#coordinates").textContent = "X: " + p.x.toFixed(1) + " · Y: " + p.y.toFixed(1);
 }
@@ -387,42 +412,8 @@ function drawGround() {
 }
 
 function drawWater(time) {
-  if (activeWorld !== "ocean") return;
-  const waterY = worldToScreen(0, 0).y;
-  ctx.save();
-  ctx.beginPath();
-  ctx.moveTo(0, waterY);
-  for (let x = 0; x <= viewWidth + 10; x += 10) {
-    const wave = Math.sin(x * 0.018 + time * 0.0012) * 3 + Math.sin(x * 0.009 - time * 0.0007) * 2;
-    ctx.lineTo(x, waterY + wave);
-  }
-  ctx.lineTo(viewWidth, viewHeight);
-  ctx.lineTo(0, viewHeight);
-  ctx.closePath();
-  const water = ctx.createLinearGradient(0, waterY, 0, viewHeight);
-  water.addColorStop(0, "rgba(42,145,178,0.88)");
-  water.addColorStop(0.45, "rgba(28,111,151,0.94)");
-  water.addColorStop(1, "rgba(16,70,105,0.98)");
-  ctx.fillStyle = water;
-  ctx.fill();
-  ctx.strokeStyle = "rgba(226,248,246,0.78)";
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.save();
-  ctx.beginPath(); ctx.rect(0, waterY + 3, viewWidth, viewHeight - waterY); ctx.clip();
-  for (let row = 0; row < 9; row++) {
-    const y = waterY + 15 + row * 15;
-    ctx.strokeStyle = `rgba(190,235,239,${0.12 - row * 0.008})`;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (let x = 0; x <= viewWidth + 8; x += 8) {
-      const wave = Math.sin(x * 0.014 + time * 0.001 + row) * 2.2;
-      if (x === 0) ctx.moveTo(x, y + wave); else ctx.lineTo(x, y + wave);
-    }
-    ctx.stroke();
-  }
-  ctx.restore();
-  ctx.restore();
+  if (activeWorld !== "ocean" || !ocean) return;
+  ocean.draw(ctx, viewWidth, viewHeight, view, view.scale, worldToScreen, time);
 }
 
 function drawEntry(entry) {
@@ -480,6 +471,27 @@ function drawEntry(entry) {
     ctx.fillRect(w * 0.02, -h * 0.48, w * 0.1, h * 0.16);
     ctx.fillStyle = "#d4d9d8";
     ctx.fillRect(-w * 0.34, -h * 0.3, w * 0.15, h * 0.27);
+    ctx.fillStyle = "#b8c3c4";
+    ctx.fillRect(-w * 0.28, -h * 0.68, w * 0.12, h * 0.2);
+    ctx.fillRect(w * 0.11, -h * 0.68, w * 0.12, h * 0.2);
+    ctx.fillStyle = "#f0eee4";
+    for (let i = 0; i < 7; i++) ctx.fillRect(-w * 0.22 + i * w * 0.066, -h * 0.48, Math.max(2, w * 0.028), h * 0.09);
+    ctx.fillStyle = "#a94f43";
+    ctx.fillRect(-w * 0.39, h * 0.2, w * 0.77, h * 0.055);
+    if (entry.compartments) {
+      for (const compartment of entry.compartments) {
+        const fill = clamp(compartment.water, 0, 1);
+        const cx = compartment.x / 2.65 * (w * 0.4);
+        if (fill > 0.01) {
+          ctx.fillStyle = "rgba(46,151,194,0.82)";
+          ctx.fillRect(cx - w * 0.075, h * 0.16 - h * 0.16 * fill, w * 0.15, h * 0.16 * fill);
+        }
+        if (compartment.hole) {
+          ctx.fillStyle = "#182b35";
+          ctx.beginPath(); ctx.arc(cx, h * 0.19, Math.max(2, view.scale * 0.07), 0, Math.PI * 2); ctx.fill();
+        }
+      }
+    }
   } else if (entry.kind === "npc") {
     ctx.fillStyle = "#354b5e";
     ctx.beginPath();
@@ -538,8 +550,8 @@ function draw(time) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   drawBackground();
   drawGround();
-  drawWater(time);
   for (const entry of entries) drawEntry(entry);
+  drawWater(time);
 }
 
 function updateNPCs(dt) {
@@ -556,30 +568,7 @@ function updateNPCs(dt) {
 }
 
 function applyBuoyancy() {
-  if (activeWorld !== "ocean") return;
-  for (const entry of entries) {
-    if (entry.kind !== "ship" || entry.removed) continue;
-    const p = entry.body.getPosition();
-    const angle = entry.body.getAngle();
-    const halfHull = 2.25;
-    let totalLift = 0;
-    let torque = 0;
-    for (const sample of [-1, 0, 1]) {
-      const localX = sample * halfHull * 0.72;
-      const worldY = p.y + Math.sin(angle) * localX - Math.cos(angle) * 0.38;
-      const submerged = clamp((0.34 - worldY) / 0.82, 0, 1);
-      const lift = submerged * 17;
-      totalLift += lift;
-      torque += -sample * lift * 0.42;
-    }
-    if (totalLift > 0) {
-      entry.body.applyForceToCenter(V(0, totalLift), true);
-      entry.body.applyTorque(torque, true);
-      const v = entry.body.getLinearVelocity();
-      entry.body.setLinearVelocity(V(v.x * 0.998, v.y * 0.994));
-      entry.body.setAngularVelocity(entry.body.getAngularVelocity() * 0.992);
-    }
-  }
+  if (activeWorld === "ocean" && ocean) ocean.step(entries, 1 / 60);
 }
 
 function frame(time) {
@@ -600,10 +589,42 @@ function frame(time) {
   draw(time);
 }
 
+function useSeaTool(point, hit) {
+  if (!ocean) return;
+  if (activeSeaTool === "wave") {
+    ocean.addWave(point.x, Math.max(0.35, ocean.waveHeight * 1.5));
+    toast("Ola interactiva generada");
+    return;
+  }
+  if (!hit || hit.kind !== "ship") {
+    toast("Selecciona un barco para usar esta herramienta");
+    return;
+  }
+  selected = hit;
+  showSelection(hit);
+  if (activeSeaTool === "leak") {
+    ocean.openLeak(hit, point);
+    toast("Vía de agua abierta · entra agua según la profundidad");
+  } else if (activeSeaTool === "pump") {
+    const removed = ocean.pump(hit, 0.34);
+    toast(removed > 0 ? "Bombeo completado · agua retirada" : "Los compartimentos ya están secos");
+  } else if (activeSeaTool === "patch") {
+    ocean.repair(hit);
+    toast("Casco sellado · el agua acumulada permanece a bordo");
+  }
+  updateInspector();
+}
+
 canvas.addEventListener("pointerdown", event => {
   if (event.button !== 0) return;
   const point = screenToWorld(event.clientX, event.clientY);
   const hit = pickEntry(point);
+  if (activeWorld === "ocean" && activeSeaTool !== "select") {
+    useSeaTool(point, hit);
+    pointerState = null;
+    canvas.setPointerCapture(event.pointerId);
+    return;
+  }
   if (hit) {
     selected = hit;
     showSelection(hit);
@@ -682,6 +703,38 @@ document.querySelector("#pause-btn").addEventListener("click", event => {
 document.querySelector("#reset-btn").addEventListener("click", () => switchWorld(activeWorld));
 document.querySelector("#delete-btn").addEventListener("click", removeSelected);
 document.querySelector("#repair-btn").addEventListener("click", repairBuildings);
+document.querySelectorAll("[data-sea-tool]").forEach(button => button.addEventListener("click", () => {
+  activeSeaTool = button.dataset.seaTool;
+  document.querySelectorAll("[data-sea-tool]").forEach(item => item.classList.toggle("active", item === button));
+  toast("Herramienta marina: " + button.textContent.trim());
+}));
+const weatherSelect = document.querySelector("#weather");
+if (weatherSelect && ocean) weatherSelect.addEventListener("change", event => {
+  ocean.setWeather(event.target.value);
+  document.querySelector("#wave-height").value = ocean.waveHeight;
+  document.querySelector("#wind").value = ocean.wind;
+  document.querySelector("#rain").value = ocean.rain;
+  document.querySelector("#wave-value").textContent = ocean.waveHeight.toFixed(2);
+  document.querySelector("#wind-value").textContent = String(Math.round(ocean.wind));
+  document.querySelector("#rain-value").textContent = Math.round(ocean.rain * 100) + "%";
+  toast("Clima: " + event.target.options[event.target.selectedIndex].text);
+});
+document.querySelector("#wave-height").addEventListener("input", event => {
+  const value = Number(event.target.value);
+  if (ocean) { ocean.configure({ waveHeight: value }); ocean.weather = "custom"; }
+  document.querySelector("#wave-value").textContent = value.toFixed(2);
+  weatherSelect.value = "breezy";
+});
+document.querySelector("#wind").addEventListener("input", event => {
+  const value = Number(event.target.value);
+  if (ocean) { ocean.configure({ wind: value }); ocean.weather = "custom"; }
+  document.querySelector("#wind-value").textContent = String(value);
+});
+document.querySelector("#rain").addEventListener("input", event => {
+  const value = Number(event.target.value);
+  if (ocean) { ocean.configure({ rain: value }); ocean.weather = "custom"; }
+  document.querySelector("#rain-value").textContent = Math.round(value * 100) + "%";
+});
 document.querySelector("#speed").addEventListener("input", event => {
   speed = Number(event.target.value);
   document.querySelector("#speed-value").textContent = speed.toFixed(2).replace(/0+$/, "").replace(/\.$/, "") + "×";
@@ -690,7 +743,7 @@ document.querySelector("#speed").addEventListener("input", event => {
 window.addEventListener("resize", resize);
 
 function init() {
-  if (!P || !ctx) {
+  if (!P || !ctx || !ocean) {
     document.querySelector("#canvas-error").hidden = false;
     statusEl.innerHTML = "<i></i> Error en el motor 2D";
     return;
@@ -699,7 +752,7 @@ function init() {
   switchWorld("city");
   statusEl.classList.add("ready");
   statusEl.innerHTML = "<i></i> Motor 2D listo";
-  document.querySelector("#physics-status").textContent = "Planck.js";
+  document.querySelector("#physics-status").textContent = "Planck.js + Ocean";
   document.querySelector("#pause-btn").disabled = false;
   document.querySelector("#reset-btn").disabled = false;
   requestAnimationFrame(frame);
