@@ -1,0 +1,385 @@
+/* WORLD SANDBOX · Mass-spring matter engine
+   Original lightweight 2D node/spring solver with fluid, thermal and air coupling. */
+(() => {
+  const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
+  const MATERIALS = {
+    wood: { color: "#956b45", density: 0.72, stiffness: 0.82, strength: 0.42, damping: 0.075, conductivity: 0.045, heatCapacity: 0.85, expansion: 0.000035, ignition: 285, melt: 900, permeability: 0.035, airDrag: 0.09, waterDrag: 1.35 },
+    steel: { color: "#7c9aaa", density: 1.8, stiffness: 0.98, strength: 0.95, damping: 0.095, conductivity: 0.24, heatCapacity: 0.52, expansion: 0.000012, ignition: Infinity, melt: 1450, permeability: 0, airDrag: 0.08, waterDrag: 1.6 },
+    soil: { color: "#967452", density: 1.24, stiffness: 0.48, strength: 0.20, damping: 0.2, conductivity: 0.065, heatCapacity: 1.15, expansion: 0.00002, ignition: Infinity, melt: 1200, permeability: 0.62, airDrag: 0.16, waterDrag: 1.8 },
+    rock: { color: "#92918a", density: 1.55, stiffness: 0.92, strength: 0.85, damping: 0.13, conductivity: 0.11, heatCapacity: 0.76, expansion: 0.000009, ignition: Infinity, melt: 1250, permeability: 0.025, airDrag: 0.06, waterDrag: 1.7 },
+    sand: { color: "#d5b778", density: 0.86, stiffness: 0.24, strength: 0.095, damping: 0.28, conductivity: 0.055, heatCapacity: 0.92, expansion: 0.000025, ignition: Infinity, melt: 1500, permeability: 0.82, airDrag: 0.22, waterDrag: 1.6 },
+    rubber: { color: "#45545b", density: 0.9, stiffness: 0.35, strength: 0.56, damping: 0.3, conductivity: 0.03, heatCapacity: 1.35, expansion: 0.00011, ignition: 235, melt: 190, permeability: 0, airDrag: 0.11, waterDrag: 1.2 }
+  };
+
+  class SoftMatterWorld {
+    constructor() {
+      this.bodies = [];
+      this.gravity = 9.81;
+      this.iterations = 5;
+      this.maxNodes = 640;
+      this.nodeCount = 0;
+      this.time = 0;
+      this.ambientTemperature = 20;
+      this.lastStats = { nodes: 0, springs: 0, broken: 0, hot: 0 };
+    }
+
+    createGrid(options = {}) {
+      const cols = clamp(Math.floor(options.cols || 8), 2, 28);
+      const rows = clamp(Math.floor(options.rows || 4), 2, 16);
+      if (this.nodeCount + cols * rows > this.maxNodes) return null;
+      const mat = MATERIALS[options.material || "wood"] || MATERIALS.wood;
+      const spacing = options.spacing || 0.38;
+      const body = {
+        id: "soft-" + (this.bodies.length + 1),
+        name: options.name || "Malla de partículas",
+        material: options.material || "wood",
+        materialProps: mat,
+        cols, rows, spacing,
+        nodes: [], springs: [], removed: false,
+        fill: options.fill || "rgba(129,158,166,0.12)",
+        isTerrain: !!options.isTerrain,
+        buoyancy: options.buoyancy !== false
+      };
+      const grid = [];
+      for (let row = 0; row < rows; row++) {
+        grid[row] = [];
+        for (let col = 0; col < cols; col++) {
+          if (options.mask && !options.mask(row, col, rows, cols)) {
+            grid[row][col] = null;
+            continue;
+          }
+          const node = {
+            x: options.x + col * spacing,
+            y: options.y + row * spacing,
+            oldX: options.x + col * spacing,
+            oldY: options.y + row * spacing,
+            vx: 0, vy: 0, fx: 0, fy: 0,
+            baseMass: mat.density * (spacing * spacing),
+            mass: mat.density * (spacing * spacing),
+            temp: this.ambientTemperature,
+            wetness: 0, moisture: 0, burning: false, char: 0,
+            fixed: false, boundary: row === 0 || col === 0 || row === rows - 1 || col === cols - 1,
+            row, col, body, removed: false
+          };
+          grid[row][col] = node;
+          body.nodes.push(node);
+        }
+      }
+      const addSpring = (a, b, factor, kind) => {
+        if (!a || !b) return;
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const rest = Math.hypot(dx, dy);
+        body.springs.push({
+          a, b, rest, baseRest: rest,
+          stiffness: clamp(mat.stiffness * factor, 0.03, 1),
+          damping: mat.damping,
+          strength: mat.strength * (kind === "shear" ? 0.78 : 1),
+          kind, broken: false, strain: 0
+        });
+      };
+      for (let row = 0; row < rows; row++) {
+        for (let col = 0; col < cols; col++) {
+          const node = grid[row][col];
+          if (!node) continue;
+          addSpring(node, grid[row][col + 1], 1, "structural");
+          addSpring(node, grid[row + 1] && grid[row + 1][col], 1, "structural");
+          addSpring(node, grid[row + 1] && grid[row + 1][col + 1], 0.72, "shear");
+          addSpring(node, grid[row + 1] && grid[row + 1][col - 1], 0.72, "shear");
+          addSpring(node, grid[row][col + 2], 0.18, "bend");
+          addSpring(node, grid[row + 2] && grid[row + 2][col], 0.18, "bend");
+        }
+      }
+      this.bodies.push(body);
+      this.nodeCount += body.nodes.length;
+      return body;
+    }
+
+    createSoilPatch(x, y, cols = 8, rows = 4) {
+      return this.createGrid({
+        x, y, cols, rows, spacing: 0.29, material: "soil",
+        name: "Terreno cohesivo", fill: "rgba(133,101,66,0.23)", isTerrain: true
+      });
+    }
+
+    createFloatingMesh(x, y) {
+      return this.createGrid({
+        x, y, cols: 10, rows: 3, spacing: 0.37, material: "wood",
+        name: "Casco flexible", fill: "rgba(115,153,169,0.24)", buoyancy: true,
+        mask: (row, col, rows, cols) => {
+          if (row === 1) return true;
+          const edge = col < 2 || col > cols - 3;
+          return !edge || row === 0 || row === rows - 1;
+        }
+      });
+    }
+
+    pickNode(x, y, maxDistance = 0.48) {
+      let best = null, bestDistance = maxDistance;
+      for (const body of this.bodies) {
+        if (body.removed) continue;
+        for (const node of body.nodes) {
+          if (node.removed) continue;
+          const distance = Math.hypot(node.x - x, node.y - y);
+          if (distance < bestDistance) { best = { body, node }; bestDistance = distance; }
+        }
+      }
+      return best;
+    }
+
+    dragNode(node, x, y, dt = 1 / 60) {
+      if (!node || node.removed || node.fixed) return;
+      const nx = clamp(x, -300, 300), ny = clamp(y, -100, 100);
+      node.vx = clamp((nx - node.x) / Math.max(dt, 0.008), -24, 24);
+      node.vy = clamp((ny - node.y) / Math.max(dt, 0.008), -24, 24);
+      node.x = nx; node.y = ny;
+    }
+
+    pinNode(node, pinned = true) {
+      if (!node) return;
+      node.fixed = pinned;
+      if (pinned) node.vx = node.vy = 0;
+    }
+
+    damageAt(x, y, radius = 0.75, strength = 1) {
+      let broken = 0;
+      for (const body of this.bodies) {
+        for (const spring of body.springs) {
+          if (spring.broken) continue;
+          const mx = (spring.a.x + spring.b.x) * 0.5;
+          const my = (spring.a.y + spring.b.y) * 0.5;
+          const d = Math.hypot(mx - x, my - y);
+          if (d < radius * strength) {
+            spring.broken = true;
+            broken++;
+          }
+        }
+      }
+      return broken;
+    }
+
+    applyHeatAt(x, y, radius = 1.6, temperature = 450) {
+      let affected = 0;
+      for (const body of this.bodies) {
+        for (const node of body.nodes) {
+          const d = Math.hypot(node.x - x, node.y - y);
+          if (d >= radius) continue;
+          const falloff = 1 - d / radius;
+          node.temp = Math.max(node.temp, this.ambientTemperature + (temperature - this.ambientTemperature) * falloff);
+          affected++;
+        }
+      }
+      return affected;
+    }
+
+    applyRadialImpulse(x, y, radius = 2, force = 8) {
+      let affected = 0;
+      for (const body of this.bodies) for (const node of body.nodes) {
+        const dx = node.x - x, dy = node.y - y;
+        const d = Math.hypot(dx, dy);
+        if (d > radius || d < 0.001 || node.fixed) continue;
+        const factor = (1 - d / radius) * force / Math.max(0.2, node.mass);
+        node.vx += dx / d * factor * 0.08;
+        node.vy += dy / d * factor * 0.08;
+        affected++;
+      }
+      return affected;
+    }
+
+    _nodeForces(node, body, env, dt) {
+      const mat = body.materialProps;
+      let fx = 0;
+      let fy = -this.gravity * node.mass;
+      const windX = Number.isFinite(env.windX) ? env.windX : 0;
+      const windY = Number.isFinite(env.windY) ? env.windY : 0;
+      if (node.boundary && (windX || windY)) {
+        const rx = windX - node.vx, ry = windY - node.vy;
+        fx += rx * mat.airDrag * (1 + Math.hypot(rx, ry) * 0.035);
+        fy += ry * mat.airDrag * (1 + Math.hypot(rx, ry) * 0.035);
+        // A small lift term emerges from horizontal airflow over an exposed surface.
+        if (Math.abs(rx) > 0.1) fy += Math.abs(rx) * Math.min(2, Math.abs(rx) * 0.035) * (node.row === body.rows - 1 ? 1 : -0.12);
+      }
+      if (body.buoyancy && typeof env.waterSurfaceAt === "function") {
+        const surface = env.waterSurfaceAt(node.x);
+        const depth = surface - node.y;
+        const wet = clamp(depth / 0.22, 0, 1);
+        node.wetness += (wet - node.wetness) * Math.min(1, dt * 5);
+        if (wet > 0) {
+          const displacedMass = node.baseMass * wet * (env.waterDensity || 1);
+          const addedWater = node.moisture * node.baseMass * 0.75;
+          fy += this.gravity * displacedMass;
+          fx -= node.vx * mat.waterDrag * wet * 0.12;
+          fy -= node.vy * mat.waterDrag * wet * 0.12;
+          if (mat.permeability > 0 && depth > 0.15) {
+            node.moisture = clamp(node.moisture + mat.permeability * wet * dt * 0.06, 0, 1);
+          }
+          node.mass = node.baseMass + addedWater;
+        } else {
+          node.mass = node.baseMass + node.moisture * node.baseMass * 0.75;
+        }
+      }
+      return { fx, fy };
+    }
+
+    _stepThermal(body, dt, env) {
+      const mat = body.materialProps;
+      const heatDelta = new Map();
+      for (const node of body.nodes) {
+        if (node.removed) continue;
+        let delta = (this.ambientTemperature - node.temp) * (env.waterSurfaceAt && node.wetness > 0.1 ? 0.08 : 0.012) * dt;
+        if (node.burning) {
+          node.temp += 34 * dt;
+          node.char = clamp(node.char + dt * 0.025, 0, 1);
+        }
+        node.temp += delta;
+        if (node.temp >= mat.ignition && Number.isFinite(mat.ignition)) node.burning = true;
+        if (node.temp >= mat.melt) node.molten = true;
+      }
+      for (const spring of body.springs) {
+        if (spring.broken) continue;
+        const a = spring.a, b = spring.b;
+        const flow = (a.temp - b.temp) * mat.conductivity * dt;
+        heatDelta.set(a, (heatDelta.get(a) || 0) - flow * 0.5);
+        heatDelta.set(b, (heatDelta.get(b) || 0) + flow * 0.5);
+      }
+      for (const [node, delta] of heatDelta) node.temp += delta;
+    }
+
+    _solveSprings(body, dt) {
+      for (const spring of body.springs) {
+        if (spring.broken) continue;
+        const a = spring.a, b = spring.b;
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const distance = Math.max(0.0001, Math.hypot(dx, dy));
+        const averageTemp = (a.temp + b.temp) * 0.5;
+        const expansion = 1 + body.materialProps.expansion * (averageTemp - 20);
+        const targetLength = spring.baseRest * clamp(expansion, 0.94, 1.12);
+        const strain = Math.abs(distance - targetLength) / targetLength;
+        spring.strain = strain;
+        const temperatureWeakening = averageTemp > body.materialProps.ignition ? 0.72 : 1;
+        if (strain > spring.strength * temperatureWeakening * 0.82) {
+          spring.broken = true;
+          continue;
+        }
+        const wa = a.fixed ? 0 : 1 / Math.max(0.02, a.mass);
+        const wb = b.fixed ? 0 : 1 / Math.max(0.02, b.mass);
+        const total = wa + wb;
+        if (!total) continue;
+        const correction = (distance - targetLength) / distance * spring.stiffness * 0.34;
+        const cx = dx * correction, cy = dy * correction;
+        a.x += cx * wa / total;
+        a.y += cy * wa / total;
+        b.x -= cx * wb / total;
+        b.y -= cy * wb / total;
+        const rvx = b.vx - a.vx, rvy = b.vy - a.vy;
+        const radial = (rvx * dx + rvy * dy) / distance;
+        const damping = radial * spring.damping * dt;
+        a.vx += dx / distance * damping * wa / total;
+        a.vy += dy / distance * damping * wa / total;
+        b.vx -= dx / distance * damping * wb / total;
+        b.vy -= dy / distance * damping * wb / total;
+      }
+    }
+
+    step(dt, env = {}) {
+      if (dt <= 0) return;
+      const h = Math.min(dt, 1 / 60);
+      this.time += h;
+      let nodeTotal = 0, springTotal = 0, brokenTotal = 0, hotTotal = 0;
+      for (const body of this.bodies) {
+        if (body.removed) continue;
+        this._stepThermal(body, h, env);
+        for (const node of body.nodes) {
+          if (node.removed) continue;
+          node.oldX = node.x; node.oldY = node.y;
+          const force = this._nodeForces(node, body, env, h);
+          node.fx = force.fx; node.fy = force.fy;
+          if (!node.fixed) {
+            node.vx += node.fx / Math.max(0.02, node.mass) * h;
+            node.vy += node.fy / Math.max(0.02, node.mass) * h;
+            node.vx *= 0.997;
+            node.vy *= 0.997;
+            node.x += node.vx * h;
+            node.y += node.vy * h;
+          } else {
+            node.vx = node.vy = 0;
+          }
+          // Ground contact uses a soft granular response for soil and rigid support for other solids.
+          const groundY = Number.isFinite(env.groundY) ? env.groundY : -Infinity;
+          if (!node.fixed && node.y < groundY + 0.06) {
+            node.y = groundY + 0.06;
+            if (node.vy < 0) node.vy *= body.isTerrain ? -0.035 : -0.08;
+            node.vx *= body.isTerrain ? 0.92 : 0.985;
+          }
+          nodeTotal++;
+          if (node.temp > 100) hotTotal++;
+        }
+        for (let iteration = 0; iteration < this.iterations; iteration++) this._solveSprings(body, h);
+        for (const node of body.nodes) {
+          if (node.fixed || node.removed) continue;
+          node.vx = (node.x - node.oldX) / h;
+          node.vy = (node.y - node.oldY) / h;
+          node.vx = clamp(node.vx, -36, 36);
+          node.vy = clamp(node.vy, -36, 36);
+        }
+        springTotal += body.springs.length;
+        brokenTotal += body.springs.filter(spring => spring.broken).length;
+      }
+      this.lastStats = { nodes: nodeTotal, springs: springTotal, broken: brokenTotal, hot: hotTotal };
+    }
+
+    getCollisionProxies() {
+      const proxies = [];
+      for (const body of this.bodies) {
+        if (body.removed) continue;
+        const xs = body.nodes.map(n => n.x), ys = body.nodes.map(n => n.y);
+        const minX = Math.min(...xs), maxX = Math.max(...xs);
+        const minY = Math.min(...ys), maxY = Math.max(...ys);
+        proxies.push({ kind: "softBody", body, x: (minX + maxX) / 2, y: (minY + maxY) / 2, width: maxX - minX, height: maxY - minY });
+      }
+      return proxies;
+    }
+
+    draw(ctx, worldToScreen, scale) {
+      for (const body of this.bodies) {
+        if (body.removed || !body.nodes.length) continue;
+        const index = (row, col) => body.nodes.find(node => node.row === row && node.col === col);
+        ctx.save();
+        // Fill each intact cell as two triangles, so torn springs reveal holes.
+        ctx.fillStyle = body.fill;
+        for (let row = 0; row < body.rows - 1; row++) {
+          for (let col = 0; col < body.cols - 1; col++) {
+            const a = index(row, col), b = index(row, col + 1), c = index(row + 1, col), d = index(row + 1, col + 1);
+            if (!a || !b || !c || !d) continue;
+            const intact = body.springs.some(s => !s.broken && ((s.a === a && s.b === d) || (s.a === d && s.b === a)));
+            if (!intact) continue;
+            const pa = worldToScreen(a.x, a.y), pb = worldToScreen(b.x, b.y), pc = worldToScreen(c.x, c.y), pd = worldToScreen(d.x, d.y);
+            ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.lineTo(pd.x, pd.y); ctx.closePath(); ctx.fill();
+            ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pd.x, pd.y); ctx.lineTo(pc.x, pc.y); ctx.closePath(); ctx.fill();
+          }
+        }
+        for (const spring of body.springs) {
+          if (spring.broken) continue;
+          const a = worldToScreen(spring.a.x, spring.a.y);
+          const b = worldToScreen(spring.b.x, spring.b.y);
+          ctx.strokeStyle = spring.kind === "bend" ? "rgba(182,207,211,0.35)" : spring.kind === "shear" ? "rgba(184,207,205,0.62)" : body.materialProps.color;
+          ctx.lineWidth = spring.kind === "structural" ? 2.1 : 1;
+          ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+        }
+        for (const node of body.nodes) {
+          const p = worldToScreen(node.x, node.y);
+          ctx.fillStyle = node.burning ? "#ff8a45" : node.temp > 120 ? "#eea05b" : body.materialProps.color;
+          ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(1.8, scale * 0.055), 0, Math.PI * 2); ctx.fill();
+          if (node.wetness > 0.45) {
+            ctx.strokeStyle = "rgba(111,211,231,0.7)";
+            ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(2.5, scale * 0.085), 0, Math.PI * 2); ctx.stroke();
+          }
+        }
+        ctx.restore();
+      }
+    }
+  }
+
+  window.SoftMatterWorld = SoftMatterWorld;
+  window.SoftMatterMaterials = MATERIALS;
+})();
