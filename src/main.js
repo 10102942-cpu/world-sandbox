@@ -25,6 +25,8 @@ const SHIP_MATERIALS = {
 
 let world = null;
 let activeWorld = "city";
+let landMapStyle = "city";
+let cityRandomSeed = 1;
 let paused = false;
 let speed = 1;
 let lastFrame = 0;
@@ -158,8 +160,29 @@ function buildCity() {
   makeBuilding(7.2, 7, 6);
   makeBuilding(15.1, 4, 5);
   makeCrate(-3.5, 4.5);
+  if (landMapStyle === "city") addRandomCityBuildings(9);
+  if (landMapStyle === "twins") addTwinTowersLandmark();
   if (particleWorld) particleWorld.seedSoil(-7.5, 0, 92, "sand");
   if (softMatter) softMatter.createSoilPatch(-11.2, 0.38, 7, 3);
+}
+
+function addRandomCityBuildings(count = 8) {
+  let seed = cityRandomSeed >>> 0;
+  const random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  for (let i = 0; i < count; i++) {
+    const floors = 2 + Math.floor(random() * 6);
+    const columns = 3 + Math.floor(random() * 4);
+    makeBuilding(-25 + i * 6.3 + random() * 1.8, floors, columns);
+  }
+}
+
+function addTwinTowersLandmark() {
+  // Hito de skyline simplificado y decorativo, sin interacción destructiva.
+  for (const tower of [{x:29,w:2.25,h:16.5},{x:32.2,w:2.25,h:16.5}]) {
+    const body = world.createBody({position:V(tower.x,tower.h/2)});
+    body.createFixture(new P.Box(tower.w/2,tower.h/2),{isSensor:true});
+    addEntry(body,{kind:"landmark",label:"Torres gemelas · hito visual",color:"#91a8b5",width:tower.w,height:tower.h,protectedFromImpact:true});
+  }
 }
 
 function buildOcean() {
@@ -570,6 +593,15 @@ function drawEntry(entry) {
     ctx.beginPath(); ctx.arc(0, -h * 0.34, w * 0.22, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = "#263a4c"; ctx.lineWidth = Math.max(2, w * 0.07);
     ctx.beginPath(); ctx.moveTo(-w * 0.1, h * 0.42); ctx.lineTo(-w * 0.16, h * 0.5); ctx.moveTo(w * 0.1, h * 0.42); ctx.lineTo(w * 0.16, h * 0.5); ctx.stroke();
+  } else if (entry.kind === "landmark") {
+    const facade = ctx.createLinearGradient(-w/2,0,w/2,0);
+    facade.addColorStop(0,"#607987"); facade.addColorStop(0.5,"#d0dce0"); facade.addColorStop(1,"#718995");
+    ctx.fillStyle=facade; ctx.fillRect(-w/2,-h/2,w,h);
+    ctx.strokeStyle="#435b68"; ctx.lineWidth=1.4; ctx.strokeRect(-w/2,-h/2,w,h);
+    ctx.fillStyle="rgba(36,67,82,0.78)";
+    for(let row=0;row<30;row++) for(let col=0;col<4;col++)
+      ctx.fillRect(-w*0.38+col*w*0.205,-h*0.47+row*h*0.031,Math.max(1.4,w*0.075),Math.max(1.4,h*0.012));
+    ctx.fillStyle="#526c7b"; ctx.fillRect(-w*0.12,-h/2-Math.max(4,view.scale*0.18),w*0.24,Math.max(4,view.scale*0.18));
   } else if (entry.kind === "buildingPart") {
     const facade = ctx.createLinearGradient(-w / 2, 0, w / 2, 0);
     facade.addColorStop(0, entry.color || "#aab8bc");
@@ -981,6 +1013,19 @@ canvas.addEventListener("wheel", event => {
 }, { passive: false });
 
 document.querySelectorAll("[data-world]").forEach(button => button.addEventListener("click", () => switchWorld(button.dataset.world)));
+const landMapSelect = document.querySelector("#land-map");
+if (landMapSelect) landMapSelect.addEventListener("change", event => {
+  landMapStyle = event.target.value; cityRandomSeed++;
+  if (activeWorld === "city") switchWorld("city");
+  toast("Mapa terrestre: " + event.target.options[event.target.selectedIndex].text);
+});
+const randomCityButton = document.querySelector("#random-city");
+if (randomCityButton) randomCityButton.addEventListener("click", () => {
+  if (activeWorld !== "city") switchWorld("city");
+  const count = 5 + Math.floor(Math.random() * 7);
+  addRandomCityBuildings(count); updateCount();
+  toast(count + " edificios aleatorios generados");
+});
 document.querySelector("#earthquake-btn").addEventListener("click", triggerEarthquake);
 document.querySelector("#tsunami-btn").addEventListener("click", triggerTsunami);
 document.querySelector("#disaster-intensity").addEventListener("input", event => {
