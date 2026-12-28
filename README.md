@@ -2,7 +2,7 @@
 
 A browser-based 2D physics sandbox for experimenting with deformable matter, water, soil, ships, buildings, aircraft, people and environmental simulations.
 
-## Current prototype (0.8.0)
+## Current prototype (0.9.0)
 
 Technical notes: [mass-spring and multiphysics engine](docs/MASS_SPRING_ENGINE.md) · [maritime simulation](docs/OCEAN_SIMULATION.md).
 
@@ -36,6 +36,12 @@ Technical notes: [mass-spring and multiphysics engine](docs/MASS_SPRING_ENGINE.m
 - Vortex and tsunami events: a long traveling crest/trough raises the water surface and drives a current through the flexible hull and ship samples.
 - Seabed rocks/vegetation and silt puffs.
 - Steel and wood hull structures; aluminium/composite presets currently use the simplified steel structural parameters.
+
+### Land maps and landmarks
+- Selectable scene themes: city, hills, valley, desert and a Twin Towers-inspired skyline landmark.
+- Procedural city generation creates randomized buildings using the existing concrete/steel soft-body structure.
+- The Twin Towers are a simplified, decorative, non-destructible skyline landmark, not an attack or collapse simulation.
+- Terrain profiles are visual scenery over a level collision plane; physical height-map terrain is not implemented yet.
 
 ### Tools
 - **Eventos naturales:** starts a ground-shaking earthquake in Ciudad or a propagating maremoto in Mar; an intensity control changes event strength.
