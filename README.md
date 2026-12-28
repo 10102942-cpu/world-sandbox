@@ -8,11 +8,12 @@ A browser-based 2D physics sandbox for experimenting with destructible buildings
 - Planck.js physics engine (Box2D-style rigid bodies, collision handling and forces).
 - City and ocean test scenes.
 - Modular buildings made from separate physical pieces.
-- Basic structural damage: aircraft collisions can release nearby building pieces into the simulation.
+- Impact-based structural damage: sufficiently strong aircraft collisions can release nearby building pieces with physical impulses and rotation.
 - Basic building repair: restore building pieces to their original positions.
 - Select, drag and release dynamic objects to interact with the sandbox.
 - Test aircraft, ships, crates and simple walking NPCs.
-- Experimental ship buoyancy in the ocean scene.
+- Multi-point experimental ship buoyancy with basic roll response.
+- Refined Canvas scenery: layered sky, distant city silhouettes, building facades and windows, road markings, and animated water shading.
 - Pause, reset and simulation speed controls.
 
 ## Run
