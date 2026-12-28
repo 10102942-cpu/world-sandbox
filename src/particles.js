@@ -11,6 +11,7 @@
       this.emitterClock = 0;
       this.stats = { water: 0, sand: 0, soil: 0 };
       this.cellSize = 0.82;
+      this.gravity = 9.81;
     }
 
     clear() {
@@ -272,7 +273,7 @@
       const h = safeDt / substeps;
       for (let sub = 0; sub < substeps; sub++) {
         for (const p of this.particles) {
-          const gravity = 9.81;
+          const gravity = this.gravity;
           if (p.kind === "water" && options.liquidPressure) {
             // Hydrostatic support counters most gravity so the liquid remains a volume.
             p.vy -= gravity * h;
