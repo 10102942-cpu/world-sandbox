@@ -60,6 +60,7 @@
             oldX: options.x + col * spacing,
             oldY: options.y + row * spacing,
             vx: 0, vy: 0, fx: 0, fy: 0,
+            volume: spacing * spacing,
             baseMass: mat.density * (spacing * spacing),
             mass: mat.density * (spacing * spacing),
             temp: this.ambientTemperature,
@@ -170,7 +171,8 @@
           const d = Math.hypot(node.x - x, node.y - y);
           if (d >= radius) continue;
           const falloff = 1 - d / radius;
-          node.temp = Math.max(node.temp, this.ambientTemperature + (temperature - this.ambientTemperature) * falloff);
+          const energyDelta = (temperature - node.temp) * falloff / Math.max(0.1, body.materialProps.heatCapacity);
+          node.temp = Math.max(node.temp, node.temp + energyDelta);
           affected++;
         }
       }
@@ -210,7 +212,7 @@
         const wet = clamp(depth / 0.22, 0, 1);
         node.wetness += (wet - node.wetness) * Math.min(1, dt * 5);
         if (wet > 0) {
-          const displacedMass = node.baseMass * wet * (env.waterDensity || 1);
+          const displacedMass = node.volume * wet * (env.waterDensity || 1);
           const addedWater = node.moisture * node.baseMass * 0.75;
           fy += this.gravity * displacedMass;
           fx -= node.vx * mat.waterDrag * wet * 0.12;
@@ -218,9 +220,9 @@
           if (mat.permeability > 0 && depth > 0.15) {
             node.moisture = clamp(node.moisture + mat.permeability * wet * dt * 0.06, 0, 1);
           }
-          node.mass = node.baseMass + addedWater;
+          node.mass = node.baseMass * (1 - node.char * 0.28) + addedWater;
         } else {
-          node.mass = node.baseMass + node.moisture * node.baseMass * 0.75;
+          node.mass = node.baseMass * (1 - node.char * 0.28) + node.moisture * node.baseMass * 0.75;
         }
       }
       return { fx, fy };
@@ -244,7 +246,7 @@
       for (const spring of body.springs) {
         if (spring.broken) continue;
         const a = spring.a, b = spring.b;
-        const flow = (a.temp - b.temp) * mat.conductivity * dt;
+        const flow = (a.temp - b.temp) * mat.conductivity * dt / Math.max(0.1, mat.heatCapacity);
         heatDelta.set(a, (heatDelta.get(a) || 0) - flow * 0.5);
         heatDelta.set(b, (heatDelta.get(b) || 0) + flow * 0.5);
       }
@@ -262,10 +264,11 @@
         const targetLength = spring.baseRest * clamp(expansion, 0.94, 1.12);
         const strain = Math.abs(distance - targetLength) / targetLength;
         spring.strain = strain;
-        const temperatureWeakening = averageTemp > 100 ? Math.max(0.18, 1 - (averageTemp - 100) / 950 * 0.82) : 1;
+        const temperatureWeakening = averageTemp > 100 ? Math.max(0.08, 1 - (averageTemp - 100) / 950 * 0.9) : 1;
+        const phaseWeakening = averageTemp >= body.materialProps.melt ? 0.08 : 1;
         const charWeakening = 1 - Math.max(a.char, b.char) * 0.76;
         const moistureWeakening = 1 - Math.min(a.moisture, b.moisture) * (body.material === "wood" ? 0.25 : 0.08);
-        if (strain > spring.strength * temperatureWeakening * charWeakening * moistureWeakening * 1.45) {
+        if (strain > spring.strength * temperatureWeakening * phaseWeakening * charWeakening * moistureWeakening * 1.45) {
           spring.broken = true;
           continue;
         }
@@ -273,7 +276,8 @@
         const wb = b.fixed ? 0 : 1 / Math.max(0.02, b.mass);
         const total = wa + wb;
         if (!total) continue;
-        const correction = (distance - targetLength) / distance * spring.stiffness * 0.42;
+        const thermalStiffness = averageTemp > 100 ? Math.max(0.08, 1 - (averageTemp - 100) / 1000 * 0.9) : 1;
+        const correction = (distance - targetLength) / distance * spring.stiffness * thermalStiffness * 0.42;
         const cx = dx * correction, cy = dy * correction;
         a.x += cx * wa / total;
         a.y += cy * wa / total;
