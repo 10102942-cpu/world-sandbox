@@ -284,7 +284,11 @@ function showSelection(entry) {
   empty.hidden = !!entry;
   content.hidden = !entry;
   document.querySelector("#selection-name").textContent = entry ? entry.label : "Ninguno";
-  document.querySelector("#selection-detail").textContent = entry ? "Tipo: " + entry.kind : "Selecciona un objeto del mundo";
+  document.querySelector("#selection-detail").textContent = entry
+    ? (entry.kind === "building" && entry.softBody
+      ? "Concreto armado · " + entry.softBody.visual.frameCols.length + " ejes de acero ocultos"
+      : "Tipo: " + entry.kind)
+    : "Selecciona un objeto del mundo";
   if (entry) {
     document.querySelector("#inspect-name").textContent = entry.label;
     updateInspector();
@@ -793,6 +797,8 @@ function frame(time) {
         surfaceAt: activeWorld === "ocean" && ocean ? x => ocean.surfaceAt(x) : null,
         wind: atmosphere ? atmosphere.windSpeed : 0,
         windDirection: atmosphere ? atmosphere.windDirection : 1,
+        windY: 0,
+        airDensity: atmosphere ? atmosphere.density : 1.225,
         liquidPressure: activeWorld === "ocean",
         waterCurrentAt: activeWorld === "ocean" && ocean ? (x, y) => ocean.currentAt(x, y) : null,
         seismicAcceleration: currentGroundMotion ? { x: currentGroundMotion.ax, y: currentGroundMotion.ay } : null,
