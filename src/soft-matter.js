@@ -232,7 +232,7 @@
       return { fx, fy };
     }
 
-    _collideRigidBodies(node, colliders) {
+    _collideRigidBodies(node, colliders, dt) {
       if (!colliders || !colliders.length) return;
       const radius = 0.07;
       for (const entry of colliders) {
@@ -253,18 +253,20 @@
         if (overlapX < overlapY) {
           nx = lx < 0 ? -1 : 1;
           lx = nx * halfW;
-          node.vx *= 0.72;
         } else {
           ny = ly < 0 ? -1 : 1;
           ly = ny * halfH;
-          node.vy *= 0.42;
         }
         node.x = center.x + cos * lx - sin * ly;
         node.y = center.y + sin * lx + cos * ly;
+        node.oldX = node.x - node.vx * dt * 0.2;
+        node.oldY = node.y - node.vy * dt * 0.2;
         if (body.isDynamic && body.isDynamic() && body.applyForce) {
           const force = Math.min(1.5, Math.hypot(node.vx, node.vy) * node.mass * 0.12);
           const point = body.getWorldPoint ? body.getWorldPoint({ x: lx, y: ly }) : center;
-          body.applyForce(Vec2(-nx * force, -ny * force), point, true);
+          const worldNX = cos * nx - sin * ny;
+          const worldNY = sin * nx + cos * ny;
+          body.applyForce(Vec2(-worldNX * force, -worldNY * force), point, true);
         }
       }
     }
@@ -399,7 +401,7 @@
             if (node.vy < 0) node.vy *= body.isTerrain ? -0.02 : -0.06;
             node.x = clamp(node.x, -300, 300);
           }
-          this._collideRigidBodies(node, env.colliders);
+          this._collideRigidBodies(node, env.colliders, h);
           node.vx = (node.x - node.oldX) / h;
           node.vy = (node.y - node.oldY) / h;
           node.vx = clamp(node.vx, -36, 36);
