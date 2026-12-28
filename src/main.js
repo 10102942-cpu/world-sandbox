@@ -779,6 +779,7 @@ function frame(time) {
           airVelocityAt: atmosphere ? (x, y) => atmosphere.windAt(x, y) : null,
           airDensity: atmosphere ? atmosphere.density : 1.225,
           groundMotion: currentGroundMotion,
+          seismicAcceleration: currentGroundMotion ? { x: currentGroundMotion.ax, y: currentGroundMotion.ay } : null,
           waterSurfaceAt: activeWorld === "ocean" && ocean ? x => ocean.surfaceAt(x) : null,
           waterCurrentAt: activeWorld === "ocean" && ocean ? (x, y) => ocean.currentAt(x, y) : null,
           waterDensity: 1,
@@ -793,6 +794,7 @@ function frame(time) {
         wind: atmosphere ? atmosphere.windSpeed : 0,
         windDirection: atmosphere ? atmosphere.windDirection : 1,
         liquidPressure: activeWorld === "ocean",
+        seismicAcceleration: currentGroundMotion ? { x: currentGroundMotion.ax, y: currentGroundMotion.ay } : null,
         time: ocean ? ocean.time : 0
       });
       processImpacts();
