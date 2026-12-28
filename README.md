@@ -2,20 +2,20 @@
 
 A browser-based 2D physics sandbox for experimenting with deformable matter, water, soil, ships, buildings, aircraft, people and environmental simulations.
 
-## Current prototype (0.6.0)
+## Current prototype (0.7.0)
 
 Technical notes: [mass-spring and multiphysics engine](docs/MASS_SPRING_ENGINE.md) · [maritime simulation](docs/OCEAN_SIMULATION.md).
 
 ### Multiphysics core
 - Planck.js rigid-body physics for conventional objects.
 - A mass-spring-damper solver that forms the actual structure of ships and buildings; conventional objects such as aircraft and crates still use Planck.js.
-- Solid bodies are grids of point masses connected by structural, shear and bending springs.
+- Solid bodies are grids of point masses connected by structural, shear and bending springs. Building nodes model a concrete shell; selected steel springs form hidden vertical columns, floor beams and footing ties.
 - Springs use Hooke-style extension forces and velocity dampers, plus iterative position correction for stability.
 - Spring connections can break under excessive strain; individual nodes can be dragged or pinned.
 - Material parameters include density, stiffness, strength, damping, water permeability, thermal conductivity, heat capacity, thermal expansion, ignition/melting thresholds, and air/water drag.
 - Thermal system: heat input, heat conduction through connected nodes, expansion, combustion/char for combustible materials, and spring weakening at high temperatures.
 - Atmosphere: a world-wide air field with sea-level reference density (1.225 kg/m³), wind shear/gusts, aerodynamic drag on moving objects and approximate wing lift on aircraft.
-- Gravity: shared terrestrial acceleration of 9.81 m/s² by default, applied to rigid bodies, connected solids and loose particles; a multiplier control adjusts it.
+- Gravity: shared terrestrial acceleration of 9.81 m/s² by default, applied to rigid bodies, connected solids and loose particles; a multiplier control adjusts it. Mass-spring bodies use semi-implicit force integration, and air resistance is speed/area/mass dependent rather than a fixed per-frame velocity reduction.
 - Water coupling: buoyancy from displaced volume, water drag, wetness/permeability and added moisture mass.
 
 ### Land and sea particles
@@ -23,7 +23,8 @@ Technical notes: [mass-spring and multiphysics engine](docs/MASS_SPRING_ENGINE.m
 - Free water particles with local neighbor separation, viscosity and hydrostatic support approximations.
 - A connected cohesive soil patch in the city scene.
 - Ships and buildings are composed of connected mass nodes and springs; their visible hull/facade is a separate skin that follows the deforming structure.
-- Buildings have a denser structural grid and more detailed procedural facades: window frames and reflections, floor bands, entrances, vertical facade piers, occasional balconies and roof parapets/fixtures.
+- Buildings have a denser concrete structural grid, buried foundation rows and four selected fixed steel-anchor axes. Reinforced steel members carry load at selected columns and floor/footing beams; they remain invisible in normal play and appear in copper in the optional structure debug view.
+- Concrete facades have procedural window frames/reflections, floor bands, entrances, vertical facade piers, occasional balconies and roof parapets/fixtures.
 - A Chromebook-oriented budget of up to 700 free particles and 640 connected solid nodes.
 
 ### Maritime simulation
@@ -72,7 +73,7 @@ The project uses browser scripts and CDN dependencies. Open it through GitHub Pa
 
 This is an independent, game-oriented approximation inspired by the broad multiphysics approach of Floating Sandbox; it does not reuse its source code and is not a complete reproduction. The original project has a much more extensively optimized particle network and additional systems.
 
-Ships and buildings currently use coarse grid meshes with separate visible skins, not pixel-to-particle PNG importing. Spring-mesh collisions against rigid objects use approximate bounds; fracture currently opens holes and loosens the connected mesh, but disconnected pieces are not yet managed as fully independent bodies. The water particles use local position projection, not a full Navier–Stokes/SPH solver; the ocean surface and maremoto propagation are game-oriented wave models, not a full shallow-water-equation or coastal-inundation solver. Atmospheric forces use physical air-density and dynamic-pressure relationships, but are scaled to the prototype's game masses and are not CFD or a flight-certified aerodynamic model. Earthquake ground motion is a controllable simplified oscillation, not a geophysical prediction. Melting weakens connections but does not yet create a flowing molten phase. The electrical/rope layers, full material library, advanced ShipBuilder, water transfer between every compartment, and advanced NPC routines are not implemented yet.
+Buildings now use a composite concrete-and-steel grid with selected anchor nodes and internal steel frame links; ships use their own material-specific hull grid. Both still use coarse regular meshes, not pixel-to-particle PNG importing. Spring-mesh collisions against rigid objects use approximate bounds; fracture currently opens holes and loosens the connected mesh, but disconnected pieces are not yet managed as fully independent bodies. The water particles use local position projection, not a full Navier–Stokes/SPH solver; the ocean surface and maremoto propagation are game-oriented wave models, not a full shallow-water-equation or coastal-inundation solver. Atmospheric forces use physical air-density and dynamic-pressure relationships, but are scaled to the prototype's game masses and are not CFD or a flight-certified aerodynamic model. Earthquake ground motion is a controllable simplified oscillation, not a geophysical prediction. Melting weakens connections but does not yet create a flowing molten phase. The electrical/rope layers, full material library, advanced ShipBuilder, water transfer between every compartment, and advanced NPC routines are not implemented yet.
 
 ## Next milestones
 
