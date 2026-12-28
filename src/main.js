@@ -157,11 +157,16 @@ function makeNPC(x = 1, y = 1.2) {
 
 function buildCity() {
   makeGround(0);
-  makeBuilding(7.2, 7, 6);
-  makeBuilding(15.1, 4, 5);
-  makeCrate(-3.5, 4.5);
-  if (landMapStyle === "city") addRandomCityBuildings(4);
-  if (landMapStyle === "twins") addTwinTowersLandmark();
+  if (landMapStyle === "twins") {
+    // Este mapa reserva el presupuesto de nodos para que existan las dos torres.
+    addTwinTowersLandmark();
+    makeCrate(-3.5, 4.5);
+  } else {
+    makeBuilding(7.2, 7, 6);
+    makeBuilding(15.1, 4, 5);
+    makeCrate(-3.5, 4.5);
+    if (landMapStyle === "city") addRandomCityBuildings(4);
+  }
   if (particleWorld) particleWorld.seedSoil(-7.5, 0, 92, "sand");
   if (softMatter) softMatter.createSoilPatch(-11.2, 0.38, 7, 3);
 }
