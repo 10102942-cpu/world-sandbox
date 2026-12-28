@@ -65,7 +65,7 @@
             oldX: options.x + col * spacing,
             oldY: options.y + row * spacing,
             vx: 0, vy: 0, fx: 0, fy: 0,
-            volume: spacing * spacing,
+            volume: spacing * spacing * (options.volumeScale || 1),
             baseMass: mat.density * (spacing * spacing),
             mass: mat.density * (spacing * spacing),
             temp: this.ambientTemperature,
@@ -143,6 +143,7 @@
         name: "Estructura de barco",
         fill: "rgba(95,132,151,0.10)",
         buoyancy: true,
+        volumeScale: material === "wood" ? 1.15 : 2.15,
         mask: (row, col) => Math.abs(col - (cols - 1) * 0.5) <= halfWidths[row],
         visual: { type: "ship", hull: material === "wood" ? "#704b35" : "#344f65", deck: "#b6aa8e", cabin: "#e3dfd1", trim: material === "wood" ? "#d2a16d" : "#a94f43" }
       });
