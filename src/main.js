@@ -247,8 +247,16 @@ function switchWorld(type) {
   world.on("begin-contact", contact => {
     const a = contact.getFixtureA().getBody().getUserData();
     const b = contact.getFixtureB().getBody().getUserData();
-    if (a && b && a.kind === "plane" && (b.kind === "building" || b.kind === "ship")) pendingImpacts.push({ group: b.group || b, hit: b, plane: a });
-    if (b && a && b.kind === "plane" && (a.kind === "building" || a.kind === "ship")) pendingImpacts.push({ group: a.group || a, hit: a, plane: b });
+    // Colisiones de objetos físicos comunes contra estructuras. Los aviones no se
+    // procesan aquí: este sistema cubre pruebas de carga y objetos de sandbox.
+    if (a && b && a.kind === "crate" && (b.kind === "building" || b.kind === "ship")) {
+      const manifold = contact.getWorldManifold ? contact.getWorldManifold() : null;
+      pendingImpacts.push({ group: b.group || b, hit: b, impactor: a, point: manifold && manifold.points && manifold.points[0] });
+    }
+    if (b && a && b.kind === "crate" && (a.kind === "building" || a.kind === "ship")) {
+      const manifold = contact.getWorldManifold ? contact.getWorldManifold() : null;
+      pendingImpacts.push({ group: a.group || a, hit: a, impactor: b, point: manifold && manifold.points && manifold.points[0] });
+    }
   });
   if (ocean) {
     ocean.time = 0;
@@ -278,31 +286,36 @@ function switchWorld(type) {
   document.querySelector("#physics-status").textContent = "Planck + masa/resortes";
 }
 
-function damageBuilding(group, hit, plane) {
+function damageBuilding(group, hit, impactor, point) {
   const structure = group && group.structure ? group.structure : hit && hit.softBody;
-  if (!structure || structure.removed || !hit || hit.removed || !plane || plane.removed) return;
-  const velocity = plane.body.getLinearVelocity();
+  if (!structure || structure.removed || !hit || hit.removed || !impactor || impactor.removed) return;
+  const velocity = impactor.body.getLinearVelocity();
   const impactSpeed = Math.hypot(velocity.x, velocity.y);
   if (impactSpeed < 3.5) return;
-  const p = plane.body.getPosition();
-  let nearest = null, nearestDistance = Infinity;
+  const p = point && Number.isFinite(point.x) && Number.isFinite(point.y)
+    ? point
+    : impactor.body.getPosition();
+  let nearest = null;
+  let nearestDistance = Infinity;
   for (const node of structure.nodes) {
     const distance = Math.hypot(node.x - p.x, node.y - p.y);
     if (distance < nearestDistance) { nearest = node; nearestDistance = distance; }
   }
   if (!nearest) return;
-  const radius = clamp(0.7 + impactSpeed * 0.07, 0.9, 2.4);
+  const mass = Math.max(0.2, impactor.body.getMass ? impactor.body.getMass() : 1);
+  const impactEnergy = 0.5 * mass * impactSpeed * impactSpeed;
+  const severity = clamp(impactEnergy / 18, 0.65, 2.2);
+  const radius = clamp(0.55 + severity * 0.28, 0.7, 1.2);
   const broken = softMatter.damageBodyAt(structure, nearest.x, nearest.y, radius);
-  softMatter.applyRadialImpulse(nearest.x, nearest.y, radius * 1.4, clamp(impactSpeed * 0.6, 3, 18), structure);
-  if (broken) toast((hit.kind === "ship" ? "Daño en el casco · " : "Daño estructural · ") + broken + " conexiones rotas");
+  softMatter.applyRadialImpulse(nearest.x, nearest.y, radius * 1.25, clamp(impactSpeed * severity * 0.32, 2, 9), structure);
+  if (broken) toast((hit.kind === "ship" ? "Daño en el casco · " : "Daño estructural · ") + broken + " conexiones afectadas");
 }
-
 function processImpacts() {
   if (!pendingImpacts.length) return;
   const unique = new Map();
   for (const hit of pendingImpacts) unique.set(hit.group || hit.hit, hit);
   pendingImpacts = [];
-  for (const hit of unique.values()) damageBuilding(hit.group, hit.hit, hit.plane);
+  for (const hit of unique.values()) damageBuilding(hit.group, hit.hit, hit.impactor, hit.point);
 }
 
 function repairBuildings() {
