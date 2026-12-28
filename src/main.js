@@ -1128,7 +1128,7 @@ function init() {
   }
   resize();
   applyGravityScale();
-  if (atmosphere) atmosphere.setWind(2.4, 1);
+  if (atmosphere) atmosphere.setWind(2, 1);
   switchWorld("city");
   statusEl.classList.add("ready");
   statusEl.innerHTML = "<i></i> Motor 2D listo";
