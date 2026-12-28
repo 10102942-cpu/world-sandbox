@@ -288,6 +288,10 @@
             p.vy -= gravity * h;
             if (p.kind === "water" && Number.isFinite(options.wind)) p.vx += options.wind * 0.0015 * h * (options.windDirection || 1);
           }
+          if (options.seismicAcceleration) {
+            p.vx -= (options.seismicAcceleration.x || 0) * h * 0.65;
+            p.vy -= (options.seismicAcceleration.y || 0) * h * 0.65;
+          }
           p.vx *= p.drag;
           p.vy *= p.drag;
           const maxSpeed = p.kind === "water" ? 15 : 18;
