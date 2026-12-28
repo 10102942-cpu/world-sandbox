@@ -330,8 +330,11 @@
           const displacedMass = node.volume * wet * (env.waterDensity || 1);
           const addedWater = node.moisture * node.baseMass * 0.75;
           fy += this.gravity * displacedMass;
-          fx -= node.vx * mat.waterDrag * wet * 0.12;
-          fy -= node.vy * mat.waterDrag * wet * 0.12;
+          const current = typeof env.waterCurrentAt === "function" ? env.waterCurrentAt(node.x, node.y) : null;
+          const currentX = current && Number.isFinite(current.x) ? current.x : 0;
+          const currentY = current && Number.isFinite(current.y) ? current.y : 0;
+          fx += (currentX - node.vx) * mat.waterDrag * wet * 0.12;
+          fy += (currentY - node.vy) * mat.waterDrag * wet * 0.12;
           if (mat.permeability > 0 && depth > 0.15) {
             node.moisture = clamp(node.moisture + mat.permeability * wet * dt * 0.06, 0, 1);
           }
