@@ -654,16 +654,46 @@
             }
           }
 
-          if (visual.type === "building" && row > 0 && (row + col) % 2 === 0) {
+          if (visual.type === "building") {
             const wx = (pa.x + pb.x + pc.x + pd.x) * 0.25;
             const wy = (pa.y + pb.y + pc.y + pd.y) * 0.25;
-            const ww = Math.max(3, Math.abs(pb.x - pa.x) * 0.27);
-            const wh = Math.max(4, Math.abs(pc.y - pa.y) * 0.46);
-            ctx.fillStyle = "rgba(48,77,93,0.9)";
-            ctx.fillRect(wx - ww * 0.5, wy - wh * 0.5, ww, wh);
-            ctx.fillStyle = "rgba(180,222,235,0.8)";
-            ctx.fillRect(wx - ww * 0.38, wy - wh * 0.36, ww * 0.28, wh * 0.7);
-            ctx.fillRect(wx + ww * 0.1, wy - wh * 0.36, ww * 0.28, wh * 0.7);
+            const cellW = Math.max(2, Math.hypot(pb.x - pa.x, pb.y - pa.y));
+            const cellH = Math.max(2, Math.hypot(pc.x - pa.x, pc.y - pa.y));
+            if (row === 0 && col === Math.floor(body.cols * 0.5)) {
+              const doorW = cellW * 0.82, doorH = cellH * 0.88;
+              ctx.fillStyle = "#4b5557";
+              ctx.fillRect(wx - doorW * 0.5, wy - doorH * 0.5, doorW, doorH);
+              ctx.fillStyle = "#9db8bd";
+              ctx.fillRect(wx - doorW * 0.34, wy - doorH * 0.42, doorW * 0.68, doorH * 0.54);
+              ctx.fillStyle = "#d7c9a8";
+              ctx.fillRect(wx + doorW * 0.22, wy + doorH * 0.2, 1.2, 1.2);
+            } else if (row > 1 && row < body.rows - 2 && col % 2 === 0) {
+              const ww = Math.max(4, cellW * 0.58);
+              const wh = Math.max(5, cellH * 0.68);
+              ctx.fillStyle = "#53646b";
+              ctx.fillRect(wx - ww * 0.5 - 1, wy - wh * 0.5 - 1, ww + 2, wh + 2);
+              ctx.fillStyle = row % 4 === 0 ? "#243f50" : "#31566b";
+              ctx.fillRect(wx - ww * 0.5, wy - wh * 0.5, ww, wh);
+              ctx.fillStyle = "rgba(190,226,235,0.86)";
+              ctx.fillRect(wx - ww * 0.36, wy - wh * 0.34, ww * 0.24, wh * 0.68);
+              ctx.fillStyle = "rgba(13,32,43,0.78)";
+              ctx.fillRect(wx + ww * 0.08, wy - wh * 0.5, Math.max(1, ww * 0.08), wh);
+              ctx.fillRect(wx - ww * 0.5, wy + wh * 0.36, ww, Math.max(1, wh * 0.1));
+              if ((row + visual.styleIndex) % 5 === 0 && col % 4 === 0) {
+                ctx.fillStyle = "#858d8b";
+                ctx.fillRect(wx - cellW * 0.42, wy + cellH * 0.36, cellW * 0.84, Math.max(1.5, cellH * 0.12));
+                ctx.fillStyle = "#4e5b60";
+                ctx.fillRect(wx - cellW * 0.38, wy + cellH * 0.25, cellW * 0.76, 1);
+              }
+            }
+            if (col % 6 === 0) {
+              ctx.fillStyle = "rgba(72,84,86,0.24)";
+              ctx.fillRect(wx - cellW * 0.055, wy - cellH * 0.5, Math.max(1, cellW * 0.11), cellH);
+            }
+            if (row % 2 === 0) {
+              ctx.fillStyle = "rgba(69,79,80,0.28)";
+              ctx.fillRect(pa.x, pa.y - 0.7, Math.max(1, pb.x - pa.x), 1.1);
+            }
           } else if (visual.type === "ship" && row >= 4 && col % 2 === 0) {
             const wx = (pa.x + pb.x + pc.x + pd.x) * 0.25;
             const wy = (pa.y + pb.y + pc.y + pd.y) * 0.25;
@@ -671,6 +701,25 @@
             const wh = Math.max(3, Math.abs(pc.y - pa.y) * 0.2);
             ctx.fillStyle = "rgba(52,102,126,0.9)";
             ctx.fillRect(wx - ww * 0.5, wy - wh * 0.5, ww, wh);
+          }
+        }
+        if (visual.type === "building") {
+          const topRow = body.grid[body.rows - 1];
+          const left = topRow && topRow[0];
+          const right = topRow && topRow[topRow.length - 1];
+          if (left && right) {
+            const a = worldToScreen(left.x, left.y), b = worldToScreen(right.x, right.y);
+            ctx.fillStyle = "#626e70";
+            ctx.fillRect(a.x - 2, a.y - 3, b.x - a.x + 4, 4);
+            ctx.fillStyle = "#d1d0c5";
+            ctx.fillRect(a.x, a.y - 5, b.x - a.x, 2);
+            for (let col = 1; col < body.cols - 1; col += 3) {
+              const node = topRow[col];
+              if (!node) continue;
+              const p = worldToScreen(node.x, node.y);
+              ctx.fillStyle = "#7b8582";
+              ctx.fillRect(p.x - 1.5, p.y - 10, 3, 7);
+            }
           }
         }
       }
