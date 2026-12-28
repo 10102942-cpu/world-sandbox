@@ -29,6 +29,14 @@ Spring forces use a Hooke-style extension term plus a damper term based on relat
 
 The default City scene contains buildings whose physical composition is a mass-spring grid, plus a cohesive soil patch. The Sea scene contains ships whose hull and superstructure are also mass-spring grids. A light kinematic proxy is retained only for selection, inspector placement and contact notifications; it is not the ship/building's structural body. The visible facade and hull are drawn as independent skins that follow the grid nodes.
 
+## Gravity, ground motion and atmospheric coupling
+
+The default gravity constant is 9.81 m/s² and is shared with Planck rigid bodies and loose particles. A UI multiplier can adjust the value while preserving the same acceleration across simulation layers.
+
+The atmosphere uses a sea-level reference density of 1.225 kg/m³, a spatially varying wind field, mild gusts and height shear. Boundary nodes receive drag from dynamic pressure and exposed area. Moving rigid objects receive aerodynamic resistance; aircraft also receive a simplified angle-of-attack lift estimate. The force model is scaled to the prototype's small game-mass values and is not a full CFD simulation.
+
+Buildings have denser node grids and fixed foundation nodes. During an earthquake event the foundation follows an oscillating ground displacement; rigid objects receive inertial forces from ground acceleration. This is an interactive game model, not a seismic engineering or hazard-prediction tool.
+
 ## Fluid coupling
 
 `src/particles.js` holds free particles:
@@ -63,7 +71,7 @@ This is a simplified aerodynamic model, not a full computational fluid dynamics 
 
 The current budgets are 640 connected solid nodes and 700 free particles. These limits keep the prototype more practical on modest Chromebooks.
 
-Rigid-object contacts for spring nodes and water particles use approximate bounds, not full polygon/mesh collision. The ocean surface is still procedural; it is not yet the shallow-water-equation solver described by Floating Sandbox. Ship and building structures are coarse regular grids with separate skins, not pixel maps assembled from imported images. Local spring failure opens gaps and allows deformation, but disconnected fragments are not yet rebuilt as independent bodies. Ship material/displacement behavior is simplified for a browser-scale prototype.
+Rigid-object contacts for spring nodes and water particles use approximate bounds, not full polygon/mesh collision. Building facades are procedural 2D skins, not imported photorealistic textures. The atmosphere is a simplified wind/drag/lift model and the earthquake uses controllable oscillating ground displacement rather than geophysical wave propagation. The ocean surface is still procedural; it is not yet the shallow-water-equation solver described by Floating Sandbox. Ship and building structures are coarse regular grids with separate skins, not pixel maps assembled from imported images. Local spring failure opens gaps and allows deformation, but disconnected fragments are not yet rebuilt as independent bodies. Ship material/displacement behavior is simplified for a browser-scale prototype.
 
 ## Next steps
 
