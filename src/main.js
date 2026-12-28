@@ -1,374 +1,574 @@
-import * as THREE from "three";
-import RAPIER from "@dimforge/rapier3d-compat";
-
-const mount = document.querySelector("#scene");
+const canvas = document.querySelector("#scene");
+const ctx = canvas.getContext("2d");
 const statusEl = document.querySelector("#engine-status");
 const toastEl = document.querySelector("#toast");
-const objects = [];
-const raycaster = new THREE.Raycaster();
-const pointer = new THREE.Vector2();
-let world, scene, camera, renderer, physicsReady = false, paused = false;
-let selected = null, speed = 1, activeWorld = "city", lastTime = 0, toastTimer;
-const meshBodies = new Map();
+const P = window.planck;
+
+let world = null;
+let activeWorld = "city";
+let paused = false;
+let speed = 1;
+let lastFrame = 0;
+let accumulator = 0;
+let selected = null;
+let entries = [];
+let buildingGroups = [];
+let pendingImpacts = [];
+let toastTimer = 0;
+let view = { x: 0, y: 5.1, scale: 34 };
+let viewWidth = 0;
+let viewHeight = 0;
+let dpr = 1;
+let pointerState = null;
+
+const V = (x, y) => P.Vec2(x, y);
+const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
 
 function toast(message) {
   toastEl.textContent = message;
   toastEl.classList.add("show");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2200);
-}
-
-function material(color, roughness = 0.85, metalness = 0) {
-  return new THREE.MeshStandardMaterial({ color, roughness, metalness });
-}
-
-function addMesh(mesh, body = null, label = "Objeto", kind = "object") {
-  mesh.userData.label = label;
-  mesh.userData.kind = kind;
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  scene.add(mesh);
-  objects.push(mesh);
-  if (body) meshBodies.set(mesh, body);
-  updateCount();
-  return mesh;
-}
-
-function addStaticBox(name, position, size, color, kind = "building") {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material(color));
-  mesh.position.set(...position);
-  const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(...position));
-  world.createCollider(RAPIER.ColliderDesc.cuboid(size[0]/2, size[1]/2, size[2]/2), body);
-  return addMesh(mesh, body, name, kind);
-}
-
-function addDynamicBox(name, position, size, color, kind = "crate") {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material(color));
-  mesh.position.set(...position);
-  const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(...position).setLinearDamping(0.15));
-  world.createCollider(RAPIER.ColliderDesc.cuboid(size[0]/2, size[1]/2, size[2]/2).setDensity(1.2), body);
-  return addMesh(mesh, body, name, kind);
-}
-
-function addBuilding(x, z, floors = 5, width = 5, depth = 5) {
-  const height = floors * 2.1;
-  const colors = [0x9aa9b4, 0xb8a995, 0x899da8, 0xc0b8a8, 0x718c9b];
-  const color = colors[Math.floor(Math.random() * colors.length)];
-  const building = addStaticBox("Edificio · " + floors + " pisos", [x, height/2, z], [width, height, depth], color);
-  const windows = new THREE.Group();
-  const windowMat = new THREE.MeshStandardMaterial({ color: 0x294b60, metalness: 0.25, roughness: 0.25 });
-  for (let floor = 0; floor < floors; floor++) {
-    for (let side = -1; side <= 1; side++) {
-      for (const face of [-1, 1]) {
-        const pane = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.95, 0.045), windowMat);
-        pane.position.set(side * 1.35, floor * 2.1 - height/2 + 1.25, face * (depth/2 + 0.026));
-        windows.add(pane);
-      }
-    }
-  }
-  windows.position.copy(building.position);
-  scene.add(windows);
-  building.userData.decorations = [windows];
-  return building;
-}
-
-function addPlane(position = [0, 10, 0]) {
-  const group = new THREE.Group();
-  const bodyMat = material(0xe8edf0, 0.45, 0.15);
-  const wingMat = material(0x3d83ad, 0.5, 0.1);
-  const fuselage = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.48, 7.2, 12), bodyMat);
-  fuselage.rotation.z = Math.PI / 2;
-  group.add(fuselage);
-  const wing = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.12, 10), wingMat);
-  group.add(wing);
-  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.1, 2.5), wingMat);
-  tail.position.x = -2.8;
-  group.add(tail);
-  const fin = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.15, 1.2), wingMat);
-  fin.position.set(-2.9, 0.55, 0);
-  group.add(fin);
-  group.position.set(...position);
-  group.rotation.y = Math.PI / 2;
-  const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(...position).setLinearDamping(0.08).setAngularDamping(0.3));
-  world.createCollider(RAPIER.ColliderDesc.cuboid(3.7, 0.45, 5).setDensity(0.25), body);
-  addMesh(group, body, "Avión de prueba", "plane");
-  return group;
-}
-
-function addShip(position = [0, 1, -8]) {
-  const group = new THREE.Group();
-  const hull = new THREE.Mesh(new THREE.BoxGeometry(11, 1.1, 2.6), material(0x354c60));
-  hull.position.y = 0;
-  group.add(hull);
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(6, 1.3, 2.2), material(0xe0d6c3));
-  deck.position.set(-0.4, 1.05, 0);
-  group.add(deck);
-  const bridge = new THREE.Mesh(new THREE.BoxGeometry(2, 1.3, 1.8), material(0xf0eee5));
-  bridge.position.set(-2.2, 2.35, 0);
-  group.add(bridge);
-  group.position.set(...position);
-  const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(...position).setLinearDamping(1.5).setAngularDamping(1.5));
-  world.createCollider(RAPIER.ColliderDesc.cuboid(5.5, 0.55, 1.3).setDensity(0.45), body);
-  addMesh(group, body, "Barco de prueba", "ship");
-  return group;
-}
-
-function createGround() {
-  const ground = new THREE.Mesh(new THREE.BoxGeometry(180, 1, 180), material(0x71836d));
-  ground.position.y = -0.55;
-  scene.add(ground);
-  const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(0, -0.55, 0));
-  world.createCollider(RAPIER.ColliderDesc.cuboid(90, 0.5, 90), body);
-}
-
-function createOcean() {
-  const water = new THREE.Mesh(
-    new THREE.PlaneGeometry(180, 180, 50, 50),
-    new THREE.MeshStandardMaterial({ color: 0x167eaa, roughness: 0.28, metalness: 0.12, transparent: true, opacity: 0.88 })
-  );
-  water.rotation.x = -Math.PI / 2;
-  water.position.y = 0.15;
-  water.userData.isWater = true;
-  scene.add(water);
-  const seabed = new THREE.Mesh(new THREE.BoxGeometry(180, 1, 180), material(0x6e806f));
-  seabed.position.y = -5;
-  scene.add(seabed);
-  const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(0, -5, 0));
-  world.createCollider(RAPIER.ColliderDesc.cuboid(90, 0.5, 90), body);
-}
-
-function buildCity() {
-  createGround();
-  const roadMat = material(0x343c43);
-  const road = new THREE.Mesh(new THREE.BoxGeometry(100, 0.04, 9), roadMat);
-  road.position.set(0, 0.02, 0);
-  scene.add(road);
-  for (let i = -4; i <= 4; i++) {
-    if (i === 0) continue;
-    addBuilding(i * 10, -10, 3 + Math.floor(Math.random() * 7), 5.5, 5.5);
-    addBuilding(i * 10, 12, 2 + Math.floor(Math.random() * 5), 5.5, 5.5);
-  }
-  for (let i = -45; i <= 45; i += 5) {
-    const line = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.025, 0.12), material(0xe5d9a7));
-    line.position.set(i, 0.06, 0);
-    scene.add(line);
-  }
-}
-
-function buildOcean() {
-  createOcean();
-  addShip([0, 1.5, 0]);
-  addShip([14, 1.5, -8]);
+  toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2100);
 }
 
 function updateCount() {
-  document.querySelector("#object-count").textContent = objects.length;
+  document.querySelector("#object-count").textContent = entries.length;
+}
+
+function screenToWorld(clientX, clientY) {
+  const rect = canvas.getBoundingClientRect();
+  const px = clientX - rect.left;
+  const py = clientY - rect.top;
+  return {
+    x: (px - viewWidth / 2) / view.scale + view.x,
+    y: (viewHeight / 2 - py) / view.scale + view.y
+  };
+}
+
+function worldToScreen(x, y) {
+  return {
+    x: viewWidth / 2 + (x - view.x) * view.scale,
+    y: viewHeight / 2 - (y - view.y) * view.scale
+  };
+}
+
+function addEntry(body, data) {
+  const entry = Object.assign({ body, removed: false }, data);
+  body.setUserData(entry);
+  entries.push(entry);
+  updateCount();
+  return entry;
+}
+
+function makeGround(y) {
+  const body = world.createBody({ position: V(0, y - 0.5) });
+  body.createFixture(new P.Box(100, 0.5), { friction: 0.85 });
+}
+
+function makeBuilding(x = 8.5, floors = 7, columns = 6) {
+  const group = { label: "Edificio", parts: [], x, floors, columns };
+  const brickW = 0.86;
+  const brickH = 0.86;
+  const palette = ["#b9c3c8", "#9eafb8", "#c6b7a4", "#9aaab0"];
+  for (let row = 0; row < floors; row++) {
+    for (let col = 0; col < columns; col++) {
+      const px = x + col * (brickW + 0.035);
+      const py = brickH / 2 + row * (brickH + 0.035);
+      const body = world.createBody({ position: V(px, py) });
+      body.createFixture(new P.Box(brickW / 2, brickH / 2), {
+        density: 1,
+        friction: 0.75,
+        restitution: 0.02
+      });
+      const entry = addEntry(body, {
+        kind: "buildingPart",
+        label: "Edificio",
+        color: palette[(row + col) % palette.length],
+        width: brickW,
+        height: brickH,
+        group,
+        original: { x: px, y: py, angle: 0 }
+      });
+      group.parts.push(entry);
+    }
+  }
+  buildingGroups.push(group);
+  return group;
+}
+
+function makePlane(x = -10, y = 7.5) {
+  const body = world.createDynamicBody({ position: V(x, y), linearDamping: 0.08, angularDamping: 0.16 });
+  body.createFixture(new P.Box(2.0, 0.19), { density: 0.48, friction: 0.42, restitution: 0.08 });
+  body.createFixture({ shape: new P.Box(0.62, 0.065, V(0.05, 0.17)), density: 0.18, friction: 0.4 });
+  return addEntry(body, { kind: "plane", label: "Avión", color: "#e7edf0", width: 4.3, height: 0.82 });
+}
+
+function makeShip(x = 0, y = 2.3) {
+  const body = world.createDynamicBody({ position: V(x, y), linearDamping: 0.55, angularDamping: 0.9 });
+  body.createFixture(new P.Box(2.65, 0.38), { density: 0.55, friction: 0.65, restitution: 0.02 });
+  body.createFixture({ shape: new P.Box(0.95, 0.42, V(-0.35, 0.63)), density: 0.25, friction: 0.6 });
+  body.createFixture({ shape: new P.Box(0.42, 0.32, V(-1.25, 1.28)), density: 0.18, friction: 0.5 });
+  return addEntry(body, { kind: "ship", label: "Barco", color: "#456d88", width: 5.3, height: 2.1 });
+}
+
+function makeCrate(x = 0, y = 9) {
+  const body = world.createDynamicBody({ position: V(x, y), angularDamping: 0.08 });
+  body.createFixture(new P.Box(0.65, 0.65), { density: 1.2, friction: 0.55, restitution: 0.08 });
+  return addEntry(body, { kind: "crate", label: "Caja física", color: "#c88c4b", width: 1.3, height: 1.3 });
+}
+
+function makeNPC(x = 1, y = 1.2) {
+  const body = world.createDynamicBody({ position: V(x, y), fixedRotation: true, linearDamping: 1.5 });
+  body.createFixture(new P.Circle(0.27), { density: 0.8, friction: 0.5 });
+  return addEntry(body, { kind: "npc", label: "Persona", color: "#e6b77d", width: 0.65, height: 1.2, walkDirection: Math.random() < 0.5 ? -1 : 1, walkTimer: 1 + Math.random() * 3 });
+}
+
+function buildCity() {
+  makeGround(0);
+  makeBuilding(7.2, 7, 6);
+  makeBuilding(15.1, 4, 5);
+  makeCrate(-3.5, 4.5);
+}
+
+function buildOcean() {
+  makeGround(-8);
+  makeShip(-1.5, 2.1);
+  makeShip(7, 2.8);
 }
 
 function clearWorld() {
-  for (const mesh of objects) {
-    scene.remove(mesh);
-    if (mesh.userData.decorations) mesh.userData.decorations.forEach(d => scene.remove(d));
-    const body = meshBodies.get(mesh);
-    if (body && world) world.removeRigidBody(body);
+  if (world) {
+    let body = world.getBodyList();
+    while (body) {
+      const next = body.getNext();
+      world.destroyBody(body);
+      body = next;
+    }
   }
-  objects.length = 0;
-  meshBodies.clear();
+  entries = [];
+  buildingGroups = [];
+  pendingImpacts = [];
   selected = null;
   showSelection(null);
-  for (const child of [...scene.children]) {
-    if (child.userData.isWorldDecoration) scene.remove(child);
-  }
   updateCount();
 }
 
 function switchWorld(type) {
   activeWorld = type;
   clearWorld();
+  world = new P.World({ gravity: V(0, -10) });
+  world.on("begin-contact", contact => {
+    const a = contact.getFixtureA().getBody().getUserData();
+    const b = contact.getFixtureB().getBody().getUserData();
+    if (a && b && a.kind === "plane" && b.kind === "buildingPart") pendingImpacts.push({ group: b.group, hit: b });
+    if (b && a && b.kind === "plane" && a.kind === "buildingPart") pendingImpacts.push({ group: a.group, hit: a });
+  });
   if (type === "city") {
     buildCity();
     document.querySelector("#scene-name").textContent = "CIUDAD / ESCENARIO 01";
-    toast("Escenario de ciudad cargado");
+    toast("Escenario de ciudad 2D cargado");
   } else {
     buildOcean();
     document.querySelector("#scene-name").textContent = "MAR / ESCENARIO 01";
-    toast("Escenario marítimo cargado");
+    toast("Escenario marítimo 2D cargado");
   }
-  document.querySelectorAll("[data-world]").forEach(b => b.classList.toggle("active", b.dataset.world === type));
+  document.querySelectorAll("[data-world]").forEach(button => button.classList.toggle("active", button.dataset.world === type));
+  document.querySelector("#physics-status").textContent = "Planck.js";
 }
 
-function showSelection(mesh) {
+function damageBuilding(group, hit) {
+  if (!group || !hit || hit.removed) return;
+  const impact = hit.body.getPosition();
+  let broken = 0;
+  for (const part of group.parts) {
+    if (part.removed || part.body.isDynamic()) continue;
+    const p = part.body.getPosition();
+    const dx = p.x - impact.x;
+    const dy = p.y - impact.y;
+    if (dx * dx + dy * dy > 2.7 * 2.7) continue;
+    part.body.setType("dynamic");
+    part.body.setAwake(true);
+    const direction = dx >= 0 ? 1 : -1;
+    part.body.applyLinearImpulse(V(direction * 0.7, 0.35), part.body.getWorldCenter(), true);
+    broken++;
+  }
+  if (broken) toast("Daño estructural: " + broken + " piezas liberadas");
+}
+
+function processImpacts() {
+  if (!pendingImpacts.length) return;
+  const unique = new Map();
+  for (const hit of pendingImpacts) unique.set(hit.group, hit);
+  pendingImpacts = [];
+  for (const hit of unique.values()) damageBuilding(hit.group, hit.hit);
+}
+
+function repairBuildings() {
+  let repaired = 0;
+  for (const group of buildingGroups) {
+    for (const part of group.parts) {
+      if (part.removed) continue;
+      part.body.setType("static");
+      part.body.setTransform(V(part.original.x, part.original.y), part.original.angle);
+      part.body.setLinearVelocity(V(0, 0));
+      part.body.setAngularVelocity(0);
+      part.body.setAwake(true);
+      repaired++;
+    }
+  }
+  toast(repaired ? "Edificios restaurados" : "No hay edificios que reparar");
+}
+
+function showSelection(entry) {
   const empty = document.querySelector("#inspector-empty");
   const content = document.querySelector("#inspector-content");
-  empty.hidden = !!mesh;
-  content.hidden = !mesh;
-  document.querySelector("#selection-name").textContent = mesh ? mesh.userData.label : "Ninguno";
-  document.querySelector("#selection-detail").textContent = mesh ? "Tipo: " + mesh.userData.kind : "Haz clic en un objeto del mundo";
-  if (!mesh) return;
-  document.querySelector("#inspect-name").textContent = mesh.userData.label;
-  updateInspector();
+  empty.hidden = !!entry;
+  content.hidden = !entry;
+  document.querySelector("#selection-name").textContent = entry ? entry.label : "Ninguno";
+  document.querySelector("#selection-detail").textContent = entry ? "Tipo: " + entry.kind : "Selecciona un objeto del mundo";
+  if (entry) {
+    document.querySelector("#inspect-name").textContent = entry.label;
+    updateInspector();
+  }
 }
 
 function updateInspector() {
-  if (!selected) return;
-  document.querySelector("#pos-x").textContent = selected.position.x.toFixed(1);
-  document.querySelector("#pos-y").textContent = selected.position.y.toFixed(1);
-  document.querySelector("#pos-z").textContent = selected.position.z.toFixed(1);
-  document.querySelector("#coordinates").textContent = "X: " + selected.position.x.toFixed(1) + " · Y: " + selected.position.y.toFixed(1) + " · Z: " + selected.position.z.toFixed(1);
+  if (!selected || selected.removed) return;
+  const p = selected.body.getPosition();
+  document.querySelector("#pos-x").textContent = p.x.toFixed(2);
+  document.querySelector("#pos-y").textContent = p.y.toFixed(2);
+  const v = selected.body.getLinearVelocity();
+  const moving = Math.hypot(v.x, v.y) > 0.25;
+  const state = document.querySelector("#object-state");
+  state.textContent = moving ? "En movimiento" : "En reposo";
+  state.className = moving ? "" : "good";
+  document.querySelector("#coordinates").textContent = "X: " + p.x.toFixed(1) + " · Y: " + p.y.toFixed(1);
 }
 
-function selectAt(event) {
-  const rect = renderer.domElement.getBoundingClientRect();
-  pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-  pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
-  raycaster.setFromCamera(pointer, camera);
-  const hits = raycaster.intersectObjects(objects.flatMap(o => [o, ...(o.children || [])]), true);
-  const found = hits.find(hit => {
-    let node = hit.object;
-    while (node && !objects.includes(node)) node = node.parent;
-    return node;
-  });
-  if (!found) {
-    selected = null;
-    showSelection(null);
-    return;
+function pointInside(entry, point) {
+  const p = entry.body.getPosition();
+  const angle = entry.body.getAngle();
+  const dx = point.x - p.x;
+  const dy = point.y - p.y;
+  const localX = dx * Math.cos(angle) + dy * Math.sin(angle);
+  const localY = -dx * Math.sin(angle) + dy * Math.cos(angle);
+  return Math.abs(localX) <= entry.width / 2 + 0.12 && Math.abs(localY) <= entry.height / 2 + 0.12;
+}
+
+function pickEntry(point) {
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const entry = entries[i];
+    if (!entry.removed && pointInside(entry, point)) return entry;
   }
-  let node = found.object;
-  while (node && !objects.includes(node)) node = node.parent;
-  selected = node;
-  showSelection(selected);
+  return null;
 }
 
 function removeSelected() {
   if (!selected) return;
-  const index = objects.indexOf(selected);
-  if (index >= 0) objects.splice(index, 1);
-  scene.remove(selected);
-  if (selected.userData.decorations) selected.userData.decorations.forEach(d => scene.remove(d));
-  const body = meshBodies.get(selected);
-  if (body) world.removeRigidBody(body);
-  meshBodies.delete(selected);
+  const entry = selected;
+  entry.removed = true;
+  world.destroyBody(entry.body);
+  entries = entries.filter(item => item !== entry);
+  if (entry.group) entry.group.parts = entry.group.parts.filter(item => item !== entry);
   selected = null;
   showSelection(null);
   updateCount();
-  toast("Objeto eliminado");
+  toast("Elemento eliminado");
 }
 
 function spawn(type) {
+  let entry;
   if (type === "building") {
-    const mesh = addBuilding((Math.random() - 0.5) * 18, (Math.random() - 0.5) * 16, 3 + Math.floor(Math.random() * 5), 4.5, 4.5);
-    selected = mesh;
+    const group = makeBuilding(view.x + 5, 5, 5);
+    entry = group.parts[Math.floor(group.parts.length / 2)];
   } else if (type === "plane") {
-    selected = addPlane([0, 13, 0]);
+    entry = makePlane(view.x - 8, view.y + 2.5);
   } else if (type === "ship") {
-    selected = addShip([0, activeWorld === "ocean" ? 1.5 : 1, 5]);
+    entry = makeShip(view.x, activeWorld === "ocean" ? 2.5 : 4.5);
+  } else if (type === "npc") {
+    entry = makeNPC(view.x, 1.2);
   } else {
-    selected = addDynamicBox("Caja física", [0, 14, 0], [1.5, 1.5, 1.5], 0xd99c52);
+    entry = makeCrate(view.x, view.y + 3.5);
   }
+  selected = entry;
   showSelection(selected);
-  toast("Añadido: " + selected.userData.label);
-}
-
-function animate(time) {
-  requestAnimationFrame(animate);
-  const delta = Math.min((time - (lastTime || time)) / 1000, 0.04);
-  lastTime = time;
-  if (physicsReady && !paused && speed > 0) {
-    world.timestep = 1 / 60;
-    const steps = Math.max(1, Math.round(speed));
-    for (let i = 0; i < steps; i++) world.step();
-    for (const [mesh, body] of meshBodies) {
-      const p = body.translation();
-      const r = body.rotation();
-      mesh.position.set(p.x, p.y, p.z);
-      mesh.quaternion.set(r.x, r.y, r.z, r.w);
-    }
-    if (selected) updateInspector();
-  }
-  renderer.render(scene, camera);
-}
-
-async function init() {
-  scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x9bc4d6);
-  scene.fog = new THREE.Fog(0x9bc4d6, 65, 170);
-  camera = new THREE.PerspectiveCamera(55, 1, 0.1, 300);
-  camera.position.set(34, 29, 38);
-  const target = new THREE.Vector3(0, 4, 0);
-  camera.lookAt(target);
-
-  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  mount.appendChild(renderer.domElement);
-
-  scene.add(new THREE.HemisphereLight(0xd9efff, 0x66705a, 2.0));
-  const sun = new THREE.DirectionalLight(0xffedce, 2.2);
-  sun.position.set(-35, 55, 25);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
-  scene.add(sun);
-
-  let dragging = false, previous = { x: 0, y: 0 }, spherical = new THREE.Spherical();
-  spherical.setFromVector3(camera.position.clone().sub(target));
-  renderer.domElement.addEventListener("pointerdown", e => {
-    if (e.button === 0) {
-      dragging = true;
-      previous = { x: e.clientX, y: e.clientY };
-      renderer.domElement.setPointerCapture(e.pointerId);
-    }
-  });
-  renderer.domElement.addEventListener("pointermove", e => {
-    if (!dragging) return;
-    const dx = e.clientX - previous.x, dy = e.clientY - previous.y;
-    previous = { x: e.clientX, y: e.clientY };
-    spherical.theta -= dx * 0.006;
-    spherical.phi = THREE.MathUtils.clamp(spherical.phi + dy * 0.006, 0.15, Math.PI * 0.48);
-    camera.position.setFromSpherical(spherical).add(target);
-    camera.lookAt(target);
-  });
-  renderer.domElement.addEventListener("pointerup", e => { dragging = false; selectAt(e); });
-  renderer.domElement.addEventListener("pointercancel", () => dragging = false);
-  renderer.domElement.addEventListener("wheel", e => {
-    spherical.radius = THREE.MathUtils.clamp(spherical.radius + e.deltaY * 0.035, 12, 115);
-    camera.position.setFromSpherical(spherical).add(target);
-    camera.lookAt(target);
-  }, { passive: true });
-
-  window.addEventListener("resize", resize);
-  resize();
-
-  statusEl.innerHTML = "<i></i> Cargando físicas…";
-  try {
-    await RAPIER.init();
-    world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
-    physicsReady = true;
-    document.querySelector("#physics-status").textContent = "Rapier OK";
-    document.querySelector("#pause-btn").disabled = false;
-    document.querySelector("#reset-btn").disabled = false;
-    statusEl.classList.add("ready");
-    statusEl.innerHTML = "<i></i> Motor listo";
-  } catch (error) {
-    console.error(error);
-    statusEl.innerHTML = "<i></i> Error en físicas";
-    toast("No se pudo iniciar Rapier. Revisa la conexión.");
-    return;
-  }
-
-  switchWorld("city");
-  animate(0);
+  toast("Añadido: " + entry.label);
 }
 
 function resize() {
-  if (!renderer || !camera) return;
-  const width = mount.clientWidth, height = mount.clientHeight;
-  if (!width || !height) return;
-  camera.aspect = width / height;
-  camera.updateProjectionMatrix();
-  renderer.setSize(width, height, false);
+  const rect = canvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  viewWidth = rect.width;
+  viewHeight = rect.height;
+  canvas.width = Math.round(rect.width * dpr);
+  canvas.height = Math.round(rect.height * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
+
+function drawBackground() {
+  const gradient = ctx.createLinearGradient(0, 0, 0, viewHeight);
+  if (activeWorld === "ocean") {
+    gradient.addColorStop(0, "#94c5d8");
+    gradient.addColorStop(1, "#d4e7e8");
+  } else {
+    gradient.addColorStop(0, "#92bfd0");
+    gradient.addColorStop(1, "#d4e1df");
+  }
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, viewWidth, viewHeight);
+  ctx.strokeStyle = "rgba(35,75,91,0.10)";
+  ctx.lineWidth = 1;
+  const spacing = view.scale;
+  const firstX = ((viewWidth / 2 - view.x * spacing) % spacing + spacing) % spacing;
+  for (let x = firstX; x < viewWidth; x += spacing) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, viewHeight);
+    ctx.stroke();
+  }
+}
+
+function drawGround() {
+  const groundY = activeWorld === "ocean" ? -8 : 0;
+  const p = worldToScreen(0, groundY);
+  ctx.fillStyle = activeWorld === "ocean" ? "#786d59" : "#63745e";
+  ctx.fillRect(0, p.y, viewWidth, viewHeight - p.y + 2);
+  ctx.fillStyle = activeWorld === "ocean" ? "#9a8c70" : "#82916f";
+  ctx.fillRect(0, p.y, viewWidth, 5);
+}
+
+function drawWater(time) {
+  if (activeWorld !== "ocean") return;
+  const waterY = worldToScreen(0, 0).y;
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(0, waterY);
+  for (let x = 0; x <= viewWidth + 10; x += 10) {
+    const wave = Math.sin(x * 0.018 + time * 0.0012) * 3 + Math.sin(x * 0.009 - time * 0.0007) * 2;
+    ctx.lineTo(x, waterY + wave);
+  }
+  ctx.lineTo(viewWidth, viewHeight);
+  ctx.lineTo(0, viewHeight);
+  ctx.closePath();
+  ctx.fillStyle = "rgba(35,142,184,0.72)";
+  ctx.fill();
+  ctx.strokeStyle = "rgba(215,246,250,0.65)";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawEntry(entry) {
+  if (entry.removed) return;
+  const p = entry.body.getPosition();
+  const screen = worldToScreen(p.x, p.y);
+  const angle = entry.body.getAngle();
+  const w = entry.width * view.scale;
+  const h = entry.height * view.scale;
+  ctx.save();
+  ctx.translate(screen.x, screen.y);
+  ctx.rotate(-angle);
+  if (entry.kind === "plane") {
+    ctx.fillStyle = "#f2f4f1";
+    ctx.strokeStyle = "#42596b";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-w * 0.49, 0);
+    ctx.lineTo(-w * 0.38, -h * 0.18);
+    ctx.lineTo(w * 0.38, -h * 0.18);
+    ctx.lineTo(w * 0.49, 0);
+    ctx.lineTo(w * 0.37, h * 0.18);
+    ctx.lineTo(-w * 0.4, h * 0.18);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#4c91b5";
+    ctx.beginPath();
+    ctx.moveTo(-w * 0.12, -h * 0.08);
+    ctx.lineTo(w * 0.08, -h * 0.95);
+    ctx.lineTo(w * 0.2, -h * 0.95);
+    ctx.lineTo(w * 0.12, -h * 0.06);
+    ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-w * 0.32, -h * 0.12);
+    ctx.lineTo(-w * 0.43, -h * 0.65);
+    ctx.lineTo(-w * 0.32, -h * 0.65);
+    ctx.lineTo(-w * 0.17, -h * 0.12);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#314b5d";
+    ctx.beginPath(); ctx.arc(w * 0.27, 0, h * 0.1, 0, Math.PI * 2); ctx.fill();
+  } else if (entry.kind === "ship") {
+    ctx.fillStyle = "#314d63";
+    ctx.strokeStyle = "#e5eef0";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-w * 0.5, -h * 0.03);
+    ctx.lineTo(w * 0.5, -h * 0.03);
+    ctx.lineTo(w * 0.38, h * 0.28);
+    ctx.lineTo(-w * 0.36, h * 0.28);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#e7e3d8";
+    ctx.fillRect(-w * 0.24, -h * 0.58, w * 0.49, h * 0.53);
+    ctx.fillStyle = "#7db1c5";
+    ctx.fillRect(-w * 0.13, -h * 0.48, w * 0.1, h * 0.16);
+    ctx.fillRect(w * 0.02, -h * 0.48, w * 0.1, h * 0.16);
+    ctx.fillStyle = "#d4d9d8";
+    ctx.fillRect(-w * 0.34, -h * 0.3, w * 0.15, h * 0.27);
+  } else if (entry.kind === "npc") {
+    ctx.fillStyle = "#354b5e";
+    ctx.beginPath();
+    ctx.roundRect(-w * 0.22, -h * 0.05, w * 0.44, h * 0.48, w * 0.1);
+    ctx.fill();
+    ctx.fillStyle = "#e8b985";
+    ctx.beginPath(); ctx.arc(0, -h * 0.34, w * 0.22, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#263a4c"; ctx.lineWidth = Math.max(2, w * 0.07);
+    ctx.beginPath(); ctx.moveTo(-w * 0.1, h * 0.42); ctx.lineTo(-w * 0.16, h * 0.5); ctx.moveTo(w * 0.1, h * 0.42); ctx.lineTo(w * 0.16, h * 0.5); ctx.stroke();
+  } else {
+    ctx.fillStyle = entry.color || "#c68d50";
+    ctx.strokeStyle = entry.kind === "buildingPart" ? "#72838a" : "#5d4935";
+    ctx.lineWidth = entry.kind === "buildingPart" ? 0.8 : 1.5;
+    ctx.fillRect(-w / 2, -h / 2, w, h);
+    ctx.strokeRect(-w / 2, -h / 2, w, h);
+    if (entry.kind === "crate") {
+      ctx.strokeStyle = "#8a5a2e";
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(-w * 0.42, -h * 0.42); ctx.lineTo(w * 0.42, h * 0.42); ctx.moveTo(w * 0.42, -h * 0.42); ctx.lineTo(-w * 0.42, h * 0.42); ctx.stroke();
+    }
+  }
+  if (entry === selected) {
+    ctx.strokeStyle = "#ffe08a";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([5, 3]);
+    ctx.strokeRect(-w / 2 - 4, -h / 2 - 4, w + 8, h + 8);
+    ctx.setLineDash([]);
+  }
+  ctx.restore();
+}
+
+function draw(time) {
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  drawBackground();
+  drawGround();
+  drawWater(time);
+  for (const entry of entries) drawEntry(entry);
+}
+
+function updateNPCs(dt) {
+  for (const entry of entries) {
+    if (entry.kind !== "npc" || entry.removed || entry === selected) continue;
+    entry.walkTimer -= dt;
+    if (entry.walkTimer <= 0) {
+      entry.walkDirection *= -1;
+      entry.walkTimer = 1.5 + Math.random() * 3.5;
+    }
+    const v = entry.body.getLinearVelocity();
+    if (Math.abs(v.x) < 1.2) entry.body.setLinearVelocity(V(entry.walkDirection * 0.6, v.y));
+  }
+}
+
+function applyBuoyancy() {
+  if (activeWorld !== "ocean") return;
+  for (const entry of entries) {
+    if (entry.kind !== "ship" || entry.removed) continue;
+    const p = entry.body.getPosition();
+    const submerged = clamp((0.9 - p.y) / 1.2, 0, 1.4);
+    if (submerged > 0) {
+      entry.body.applyForceToCenter(V(0, submerged * 42), true);
+      const v = entry.body.getLinearVelocity();
+      entry.body.setLinearVelocity(V(v.x * 0.995, v.y * 0.98));
+    }
+  }
+}
+
+function frame(time) {
+  requestAnimationFrame(frame);
+  const dt = Math.min((time - (lastFrame || time)) / 1000, 0.04);
+  lastFrame = time;
+  if (world && !paused && speed > 0) {
+    accumulator += dt * speed;
+    while (accumulator >= 1 / 60) {
+      updateNPCs(1 / 60);
+      applyBuoyancy();
+      world.step(1 / 60);
+      processImpacts();
+      accumulator -= 1 / 60;
+    }
+  }
+  if (selected) updateInspector();
+  draw(time);
+}
+
+canvas.addEventListener("pointerdown", event => {
+  if (event.button !== 0) return;
+  const point = screenToWorld(event.clientX, event.clientY);
+  const hit = pickEntry(point);
+  if (hit) {
+    selected = hit;
+    showSelection(hit);
+    if (hit.body.isDynamic()) {
+      pointerState = {
+        type: "object",
+        entry: hit,
+        start: point,
+        offsetX: hit.body.getPosition().x - point.x,
+        offsetY: hit.body.getPosition().y - point.y,
+        last: point
+      };
+    } else {
+      pointerState = { type: "select", start: point, last: point };
+    }
+  } else {
+    selected = null;
+    showSelection(null);
+    pointerState = { type: "pan", startX: event.clientX, startY: event.clientY, lastX: event.clientX, lastY: event.clientY };
+  }
+  canvas.setPointerCapture(event.pointerId);
+});
+
+canvas.addEventListener("pointermove", event => {
+  if (!pointerState) return;
+  if (pointerState.type === "pan") {
+    const dx = event.clientX - pointerState.lastX;
+    const dy = event.clientY - pointerState.lastY;
+    view.x -= dx / view.scale;
+    view.y += dy / view.scale;
+    pointerState.lastX = event.clientX;
+    pointerState.lastY = event.clientY;
+  } else if (pointerState.type === "object") {
+    const point = screenToWorld(event.clientX, event.clientY);
+    const entry = pointerState.entry;
+    if (entry && !entry.removed) {
+      entry.body.setTransform(V(point.x + pointerState.offsetX, point.y + pointerState.offsetY), entry.body.getAngle());
+      entry.body.setLinearVelocity(V(0, 0));
+      entry.body.setAngularVelocity(0);
+      pointerState.last = point;
+    }
+  }
+});
+
+function finishPointer(event) {
+  if (!pointerState) return;
+  if (pointerState.type === "object") {
+    const end = screenToWorld(event.clientX, event.clientY);
+    const dx = end.x - pointerState.start.x;
+    const dy = end.y - pointerState.start.y;
+    if (Math.hypot(dx, dy) > 0.25 && pointerState.entry && !pointerState.entry.removed) {
+      pointerState.entry.body.setLinearVelocity(V(clamp(dx * 2.2, -18, 18), clamp(dy * 2.2, -14, 14)));
+      pointerState.entry.body.setAwake(true);
+    }
+  }
+  pointerState = null;
+}
+canvas.addEventListener("pointerup", finishPointer);
+canvas.addEventListener("pointercancel", () => pointerState = null);
+canvas.addEventListener("wheel", event => {
+  event.preventDefault();
+  const before = screenToWorld(event.clientX, event.clientY);
+  view.scale = clamp(view.scale * (event.deltaY < 0 ? 1.1 : 0.9), 14, 85);
+  const after = screenToWorld(event.clientX, event.clientY);
+  view.x += before.x - after.x;
+  view.y += before.y - after.y;
+}, { passive: false });
 
 document.querySelectorAll("[data-world]").forEach(button => button.addEventListener("click", () => switchWorld(button.dataset.world)));
 document.querySelectorAll("[data-object]").forEach(button => button.addEventListener("click", () => spawn(button.dataset.object)));
@@ -379,13 +579,27 @@ document.querySelector("#pause-btn").addEventListener("click", event => {
 });
 document.querySelector("#reset-btn").addEventListener("click", () => switchWorld(activeWorld));
 document.querySelector("#delete-btn").addEventListener("click", removeSelected);
+document.querySelector("#repair-btn").addEventListener("click", repairBuildings);
 document.querySelector("#speed").addEventListener("input", event => {
   speed = Number(event.target.value);
   document.querySelector("#speed-value").textContent = speed.toFixed(2).replace(/0+$/, "").replace(/\.$/, "") + "×";
 });
 
-init().catch(error => {
-  console.error(error);
-  statusEl.innerHTML = "<i></i> Error al iniciar";
-  toast("Error iniciando la escena 3D");
-});
+window.addEventListener("resize", resize);
+
+function init() {
+  if (!P || !ctx) {
+    document.querySelector("#canvas-error").hidden = false;
+    statusEl.innerHTML = "<i></i> Error en el motor 2D";
+    return;
+  }
+  resize();
+  switchWorld("city");
+  statusEl.classList.add("ready");
+  statusEl.innerHTML = "<i></i> Motor 2D listo";
+  document.querySelector("#physics-status").textContent = "Planck.js";
+  document.querySelector("#pause-btn").disabled = false;
+  document.querySelector("#reset-btn").disabled = false;
+  requestAnimationFrame(frame);
+}
+init();
