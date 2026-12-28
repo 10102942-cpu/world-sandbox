@@ -198,7 +198,7 @@
           if (!other) continue;
           for (const i of bucket) {
             for (const j of other) {
-              if (j <= i) continue;
+              if (ox === 0 && oy === 0 && j <= i) continue;
               const a = this.particles[i];
               const b = this.particles[j];
               if (!a || !b || a.kind !== b.kind) continue;
