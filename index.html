@@ -29,6 +29,14 @@
         <div class="panel-heading">ESCENARIO</div>
         <button class="tool active" data-world="city"><span>▦</span> Ciudad</button>
         <button class="tool" data-world="ocean"><span>≈</span> Mar</button>
+        <label class="setting-label" for="land-map">Mapa terrestre</label>
+        <select id="land-map" class="sea-select">
+          <option value="city">Ciudad</option><option value="hills">Colinas</option>
+          <option value="valley">Valle</option><option value="desert">Desierto</option>
+          <option value="twins">Distrito de las torres gemelas</option>
+        </select>
+        <button id="random-city" class="tool"><span>▦</span> Generar edificios aleatorios</button>
+        <p class="hint">Mapas visuales y edificios generados con la física del simulador. El terreno físico sigue siendo plano.</p>
         <div class="separator"></div>
         <div class="panel-heading">AÑADIR OBJETO</div>
         <button class="tool spawn" data-object="building"><span>▥</span> Edificio</button>
@@ -154,7 +162,7 @@
         <div class="stat-row"><span>Vista</span><b>2D lateral</b></div>
       </aside>
     </main>
-    <footer class="footer"><span>WORLD SANDBOX <b>0.8.0</b></span><span>SIMULADOR 2D · MASA-RESORTE + FLUIDOS</span></footer>
+    <footer class="footer"><span>WORLD SANDBOX <b>0.9.0</b></span><span>SIMULADOR 2D · MASA-RESORTE + FLUIDOS</span></footer>
     <div id="toast" role="status"></div>
   </div>
 </body>
