@@ -271,16 +271,19 @@
       return affected;
     }
 
-    applyRadialImpulse(x, y, radius = 2, force = 8) {
+    applyRadialImpulse(x, y, radius = 2, force = 8, targetBody = null) {
       let affected = 0;
-      for (const body of this.bodies) for (const node of body.nodes) {
-        const dx = node.x - x, dy = node.y - y;
-        const d = Math.hypot(dx, dy);
-        if (d > radius || d < 0.001 || node.fixed) continue;
-        const factor = (1 - d / radius) * force / Math.max(0.2, node.mass);
-        node.vx += dx / d * factor * 0.08;
-        node.vy += dy / d * factor * 0.08;
-        affected++;
+      for (const body of this.bodies) {
+        if (targetBody && body !== targetBody) continue;
+        for (const node of body.nodes) {
+          const dx = node.x - x, dy = node.y - y;
+          const d = Math.hypot(dx, dy);
+          if (d > radius || d < 0.001 || node.fixed) continue;
+          const factor = (1 - d / radius) * force / Math.max(0.2, node.mass);
+          node.vx += dx / d * factor * 0.08;
+          node.vy += dy / d * factor * 0.08;
+          affected++;
+        }
       }
       return affected;
     }
