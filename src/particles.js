@@ -281,7 +281,11 @@
             if (typeof options.surfaceAt === "function") {
               const depth = Math.max(0, options.surfaceAt(p.x) - p.y);
               const waveDrift = Math.sin(p.x * 0.18 + (options.time || 0) * 0.45) * 0.16;
-              p.vx += (waveDrift + (options.wind || 0) * 0.0015 * (options.windDirection || 1)) * h;
+              const tsunamiCurrent = typeof options.waterCurrentAt === "function" ? options.waterCurrentAt(p.x, p.y) : null;
+              const currentX = tsunamiCurrent && Number.isFinite(tsunamiCurrent.x) ? tsunamiCurrent.x : 0;
+              const currentY = tsunamiCurrent && Number.isFinite(tsunamiCurrent.y) ? tsunamiCurrent.y : 0;
+              p.vx += (waveDrift + currentX + (options.wind || 0) * 0.0015 * (options.windDirection || 1)) * h;
+              p.vy += currentY * h;
               if (depth < 0.8) p.vy += Math.sin((options.time || 0) * 1.2 + p.x * 0.2) * 0.11 * h;
             }
           } else {
