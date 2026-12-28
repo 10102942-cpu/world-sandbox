@@ -357,7 +357,7 @@ function spawn(type) {
   } else if (type === "npc") {
     entry = makeNPC(view.x, 1.2);
   } else if (type === "soft") {
-    if (activeWorld === "ocean") softMatter.createFloatingMesh(view.x - 10, Math.max(0.2, ocean ? ocean.seaLevel - 0.1 : 0.2));
+    if (activeWorld === "ocean") softMatter.createFloatingMesh(view.x + 1, Math.max(0.2, ocean ? ocean.seaLevel + 0.25 : 0.25));
     else softMatter.createSoilPatch(view.x - 1, 0.5, 8, 4);
     updateCount();
     toast(activeWorld === "ocean" ? "Casco flexible creado · partículas conectadas" : "Masa de terreno creada · red de resortes");
