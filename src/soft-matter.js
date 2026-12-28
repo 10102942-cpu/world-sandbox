@@ -598,6 +598,32 @@
           ctx.lineWidth = 0.8;
           ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.lineTo(pd.x, pd.y); ctx.lineTo(pc.x, pc.y); ctx.closePath(); ctx.fill(); ctx.stroke();
 
+          if (visual.type === "ship" && visual.entry) {
+            const ship = visual.entry;
+            const centerX = ship.body.getPosition().x;
+            const localX = (a.x + b.x + c.x + d.x) * 0.25 - centerX;
+            const compartments = ship.compartments || [];
+            const compartment = compartments.length ? compartments.reduce((best, item) =>
+              Math.abs(item.x - localX) < Math.abs(best.x - localX) ? item : best, compartments[0]) : null;
+            if (compartment && row <= 2 && compartment.water > 0.02) {
+              const fill = clamp(compartment.water, 0, 1);
+              const leftY = pa.y + (pc.y - pa.y) * fill;
+              const rightY = pb.y + (pd.y - pb.y) * fill;
+              ctx.fillStyle = "rgba(39,157,205,0.78)";
+              ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.lineTo(pb.x + (pd.x - pb.x) * fill, rightY); ctx.lineTo(pa.x + (pc.x - pa.x) * fill, leftY); ctx.closePath(); ctx.fill();
+            }
+            if (compartment && compartment.hole && row <= 1 && col === Math.round((body.cols - 1) * 0.5 + compartment.x / body.spacing)) {
+              const hx = (pa.x + pb.x + pc.x + pd.x) * 0.25;
+              const hy = (pa.y + pb.y + pc.y + pd.y) * 0.25;
+              ctx.fillStyle = "#172631";
+              ctx.beginPath(); ctx.arc(hx, hy, 2.8, 0, Math.PI * 2); ctx.fill();
+            }
+            if (ship.rustFactor > 0.02 && row < 3) {
+              ctx.fillStyle = "rgba(153,91,52," + clamp(ship.rustFactor * 0.32, 0, 0.32) + ")";
+              ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.lineTo(pd.x, pd.y); ctx.lineTo(pc.x, pc.y); ctx.closePath(); ctx.fill();
+            }
+          }
+
           if (visual.type === "building" && row > 0 && (row + col) % 2 === 0) {
             const wx = (pa.x + pb.x + pc.x + pd.x) * 0.25;
             const wy = (pa.y + pb.y + pc.y + pd.y) * 0.25;
