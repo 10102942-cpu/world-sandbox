@@ -263,7 +263,6 @@ function repairBuildings() {
     softMatter.repairBody(entry.softBody);
     if (entry.kind === "ship") {
       if (ocean) ocean.repair(entry);
-      for (const compartment of entry.compartments || []) compartment.water = 0;
       sealedShips++;
     } else if (entry.kind === "building") repaired++;
   }
