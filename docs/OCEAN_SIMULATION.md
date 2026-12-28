@@ -14,7 +14,9 @@ The technical overview explains that water entering a body follows gravity and p
 | --- | --- |
 | Ocean surface | Canvas surface driven by a procedural multi-sine wave function. |
 | Wave controls | Adjustable height and speed, sea-level control, and manual wave-maker interaction. |
-| Ship wakes | Moving ships create short-lived traveling wave pulses and foam accents. |
+| Ship wakes | Moving ships create short-lived traveling wave pulses, foam accents and spray particles. |
+| Manual wave-maker | Clicking the water creates a temporary propagating wave disturbance. |
+| Marine vortex | A placed vortex applies a temporary swirling force field to nearby ships. |
 | Buoyancy | Four hull sample points apply upward forces at their world positions, allowing pitch and roll. |
 | Drag and current | Submerged samples apply velocity-dependent drag and a small varying current force. |
 | Wind | Configurable force and left/right direction act on exposed ship area. |
@@ -25,7 +27,8 @@ The technical overview explains that water entering a body follows gravity and p
 | Hull repair | Closes all simulated leaks but leaves existing flood water aboard. |
 | Weather | Calm, windy and storm presets; manual rain, wind and wave adjustments. Storm mode adds rain and periodic lightning flashes. |
 | Materials | Steel, wood, aluminium and composite presets alter the mass and friction of newly created ships. |
-| Seabed | A collision floor with simple rock and vegetation rendering. |
+| Seabed | A collision floor with simple rock and vegetation rendering; disturbed wrecks create short-lived silt puffs. |
+| Underwater aging | Submerged time adds decorative rust/algae shading to the hull (visual only). |
 | NPC | A basic walking person can be placed on the ship deck. |
 
 ## Using the maritime tools
@@ -38,12 +41,13 @@ The technical overview explains that water entering a body follows gravity and p
 6. Choose **Sellar casco** and click the ship to close leaks. Water already inside remains until pumped out.
 7. Choose **Generar ola** and click the water to create a moving disturbance.
 8. Change the tide, wave height/speed, wind, wind direction, rain and weather from the controls.
+9. Choose **Vórtice marino** and click the water to create a temporary swirling current around nearby ships.
 
 The material selector applies to ships created after the material is selected. Existing ships keep their original preset.
 
 ## Accuracy and remaining work
 
-This is a game-oriented approximation, not a full reproduction of Floating Sandbox. Planck.js models rigid bodies; the original simulator models a deformable mass-spring particle network. The current compartment water is a scalar fill amount, not a collection of freely moving fluid particles. Hull panels do not flex, tear, or transfer stress through a mesh yet. Wave motion is procedural rather than a full hydrodynamic solver, and weather effects are simplified visual/force layers.
+This is a game-oriented approximation, not a full reproduction of Floating Sandbox. Planck.js models rigid bodies; the original simulator models a deformable mass-spring particle network. The current compartment water is a scalar fill amount, not a collection of freely moving fluid particles. Hull panels do not flex, tear, or transfer stress through a mesh yet. Wave motion is procedural rather than a full hydrodynamic solver, and weather effects are simplified visual/force layers. Vortex, spray and silt are lightweight game effects. Rust/algae shading is decorative and does not yet reduce hull strength.
 
 Next engineering milestones:
 - Split hulls into connected structural pieces with independent watertight compartments.
