@@ -653,7 +653,8 @@ function frame(time) {
         windX: activeWorld === "ocean" && ocean ? ocean.wind * ocean.windDirection * 0.055 : 0,
         windY: 0,
         waterSurfaceAt: activeWorld === "ocean" && ocean ? x => ocean.surfaceAt(x) : null,
-        waterDensity: 1
+        waterDensity: 1,
+        colliders: entries
       });
       if (particleWorld) particleWorld.step(1 / 60, entries.concat(softMatter ? softMatter.getCollisionProxies() : []), {
         groundY: activeWorld === "ocean" ? -8 : 0,
