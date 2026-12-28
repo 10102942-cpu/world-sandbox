@@ -498,7 +498,7 @@
         // Repeated earthquake strain accumulates fatigue instead of requiring one extreme stretch.
         if (seismicLoad > 0 && strain > 0.025) {
           const materialFactor = spring.reinforced ? 0.58 : 1;
-          spring.seismicFatigue += dt * seismicLoad * (strain - 0.025) * 1.4 * materialFactor;
+          spring.seismicFatigue += dt * seismicLoad * (strain - 0.025) * 1.4 * materialFactor / Math.max(1, this.iterations);
         } else {
           spring.seismicFatigue = Math.max(0, spring.seismicFatigue - dt * 0.035);
         }
