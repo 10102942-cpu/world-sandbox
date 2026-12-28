@@ -681,7 +681,7 @@ function advanceEarthquake(dt) {
   const event = earthquakeEvent;
   if (event.elapsed >= event.duration) {
     earthquakeEvent = null;
-    return null;
+    return { x: 0, y: 0, vx: 0, vy: 0, ax: 0, ay: 0 };
   }
   const t = event.elapsed;
   const omega = Math.PI * 2 * event.frequency;
@@ -714,8 +714,8 @@ function triggerEarthquake() {
   earthquakeEvent = {
     elapsed: 0,
     duration: 10 + intensity * 6,
-    amplitude: 0.035 + intensity * 0.19,
-    frequency: 1.6 + intensity * 1.0
+    amplitude: 0.12 + intensity * 1.08,
+    frequency: 1.7 + intensity * 1.0
   };
   toast("Terremoto iniciado · sacudida del terreno y los cimientos");
 }
