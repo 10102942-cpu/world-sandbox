@@ -133,10 +133,10 @@
     createBuildingStructure(centerX, baseY, columns = 6, floors = 7) {
       const width = (columns + 1) * 0.76;
       const height = (floors + 1) * 0.76;
-      const cols = clamp(columns * 2 + 2, 8, 16);
+      const cols = clamp(columns * 2 + 2, 6, 16);
       const foundationRows = 2;
       // Two structural sample rows per storey preserve the full height of tall buildings.
-      const visibleRows = clamp(floors * 2 + 2, 8, 44);
+      const visibleRows = clamp(floors * 2 + 1, 5, 43);
       const rows = visibleRows + foundationRows;
       const spacingX = width / (cols - 1);
       const spacingY = height / (visibleRows - 1);
@@ -553,6 +553,17 @@
       }
     }
 
+    _groundContactFloor(body, node, groundY) {
+      if (!Number.isFinite(groundY)) return -Infinity;
+      if (body.visual && body.visual.type === "building") {
+        if (node.foundation) return groundY - body.foundationDepth + node.row * body.spacingY;
+        // The first visible row is the actual building base: do not lift it
+        // above the terrain, or the first storey is artificially compressed.
+        if (node.row === body.foundationRows) return groundY;
+      }
+      return groundY + 0.06;
+    }
+
     step(dt, env = {}) {
       if (dt <= 0) return;
       const h = Math.min(dt, 1 / 60);
@@ -599,11 +610,8 @@
             node.vx = node.vy = 0;
           }
           // Ground contact uses a soft granular response for soil and rigid support for other solids.
-          const groundY = Number.isFinite(env.groundY) ? env.groundY : -Infinity;
-          const foundationFloor = body.visual && body.visual.type === "building" && node.foundation
-            ? groundY - body.foundationDepth + node.row * body.spacingY + 0.06
-            : groundY + 0.06;
-          if (!node.fixed && node.y < foundationFloor) node.y = foundationFloor;
+          const contactFloor = this._groundContactFloor(body, node, env.groundY);
+          if (!node.fixed && node.y < contactFloor) node.y = contactFloor;
           nodeTotal++;
           if (node.temp > 100) hotTotal++;
         }
@@ -611,18 +619,13 @@
         for (const node of body.nodes) {
           if (node.removed) continue;
           if (node.fixed) continue;
-          const groundY = Number.isFinite(env.groundY) ? env.groundY : -Infinity;
-          const contactFloor = body.visual && body.visual.type === "building" && node.foundation
-            ? groundY - body.foundationDepth + node.row * body.spacingY + 0.06
-            : groundY + 0.06;
+          const contactFloor = this._groundContactFloor(body, node, env.groundY);
           if (node.y < contactFloor) node.y = contactFloor;
           node.x = clamp(node.x, -300, 300);
           this._collideRigidBodies(node, env.colliders, h);
           node.vx = (node.x - node.oldX) / h;
           node.vy = (node.y - node.oldY) / h;
-          const velocityFloor = body.visual && body.visual.type === "building" && node.foundation
-            ? (Number.isFinite(env.groundY) ? env.groundY : 0) - body.foundationDepth + node.row * body.spacingY + 0.06
-            : (Number.isFinite(env.groundY) ? env.groundY : -Infinity) + 0.06;
+          const velocityFloor = this._groundContactFloor(body, node, env.groundY);
           if (body.visual && body.visual.type === "building" && node.y <= velocityFloor + 0.08) {
             // Remove downward velocity at contact so fallen fragments settle instead of jittering or hovering.
             if (node.vy < 0) node.vy = 0;
@@ -779,7 +782,7 @@
             const wy = (pa.y + pb.y + pc.y + pd.y) * 0.25;
             const cellW = Math.max(2, Math.hypot(pb.x - pa.x, pb.y - pa.y));
             const cellH = Math.max(2, Math.hypot(pc.x - pa.x, pc.y - pa.y));
-            if (row === 0 && col === Math.floor(body.cols * 0.5)) {
+            if (row === (visual.foundationRows || 0) && col === Math.floor(body.cols * 0.5)) {
               const doorW = cellW * 0.82, doorH = cellH * 0.88;
               ctx.fillStyle = "#4b5557";
               ctx.fillRect(wx - doorW * 0.5, wy - doorH * 0.5, doorW, doorH);
