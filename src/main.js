@@ -160,8 +160,8 @@ function switchWorld(type) {
   world.on("begin-contact", contact => {
     const a = contact.getFixtureA().getBody().getUserData();
     const b = contact.getFixtureB().getBody().getUserData();
-    if (a && b && a.kind === "plane" && b.kind === "buildingPart") pendingImpacts.push({ group: b.group, hit: b });
-    if (b && a && b.kind === "plane" && a.kind === "buildingPart") pendingImpacts.push({ group: a.group, hit: a });
+    if (a && b && a.kind === "plane" && b.kind === "buildingPart") pendingImpacts.push({ group: b.group, hit: b, plane: a });
+    if (b && a && b.kind === "plane" && a.kind === "buildingPart") pendingImpacts.push({ group: a.group, hit: a, plane: b });
   });
   if (type === "city") {
     buildCity();
@@ -176,23 +176,33 @@ function switchWorld(type) {
   document.querySelector("#physics-status").textContent = "Planck.js";
 }
 
-function damageBuilding(group, hit) {
-  if (!group || !hit || hit.removed) return;
+function damageBuilding(group, hit, plane) {
+  if (!group || !hit || hit.removed || !plane || plane.removed) return;
+  const velocity = plane.body.getLinearVelocity();
+  const impactSpeed = Math.hypot(velocity.x, velocity.y);
+  if (impactSpeed < 3.5) return;
   const impact = hit.body.getPosition();
+  const radius = clamp(1.25 + impactSpeed * 0.105, 1.6, 3.1);
+  const impulseScale = clamp(impactSpeed * 0.055, 0.22, 1.25);
   let broken = 0;
   for (const part of group.parts) {
     if (part.removed || part.body.isDynamic()) continue;
     const p = part.body.getPosition();
     const dx = p.x - impact.x;
     const dy = p.y - impact.y;
-    if (dx * dx + dy * dy > 2.7 * 2.7) continue;
+    const distance = Math.hypot(dx, dy);
+    if (distance > radius) continue;
+    const falloff = 1 - distance / radius;
     part.body.setType("dynamic");
     part.body.setAwake(true);
-    const direction = dx >= 0 ? 1 : -1;
-    part.body.applyLinearImpulse(V(direction * 0.7, 0.35), part.body.getWorldCenter(), true);
+    part.damage = 1;
+    const direction = dx === 0 ? (velocity.x >= 0 ? 1 : -1) : Math.sign(dx);
+    const impulse = impulseScale * (0.25 + falloff * 0.85);
+    part.body.applyLinearImpulse(V(direction * impulse, (0.12 + falloff * 0.38) * impulseScale), part.body.getWorldCenter(), true);
+    part.body.applyAngularImpulse(direction * impulse * 0.035, true);
     broken++;
   }
-  if (broken) toast("Daño estructural: " + broken + " piezas liberadas");
+  if (broken) toast("Daño estructural · " + broken + " piezas desprendidas");
 }
 
 function processImpacts() {
@@ -200,7 +210,7 @@ function processImpacts() {
   const unique = new Map();
   for (const hit of pendingImpacts) unique.set(hit.group, hit);
   pendingImpacts = [];
-  for (const hit of unique.values()) damageBuilding(hit.group, hit.hit);
+  for (const hit of unique.values()) damageBuilding(hit.group, hit.hit, hit.plane);
 }
 
 function repairBuildings() {
@@ -309,33 +319,71 @@ function resize() {
 function drawBackground() {
   const gradient = ctx.createLinearGradient(0, 0, 0, viewHeight);
   if (activeWorld === "ocean") {
-    gradient.addColorStop(0, "#94c5d8");
-    gradient.addColorStop(1, "#d4e7e8");
+    gradient.addColorStop(0, "#78aabd");
+    gradient.addColorStop(0.58, "#b8d3d5");
+    gradient.addColorStop(1, "#dce7df");
   } else {
-    gradient.addColorStop(0, "#92bfd0");
-    gradient.addColorStop(1, "#d4e1df");
+    gradient.addColorStop(0, "#79a9bf");
+    gradient.addColorStop(0.62, "#b8d1d4");
+    gradient.addColorStop(1, "#e0e3d7");
   }
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, viewWidth, viewHeight);
-  ctx.strokeStyle = "rgba(35,75,91,0.10)";
+  const sun = ctx.createRadialGradient(viewWidth * 0.78, viewHeight * 0.16, 3, viewWidth * 0.78, viewHeight * 0.16, viewWidth * 0.22);
+  sun.addColorStop(0, "rgba(255,246,211,0.30)");
+  sun.addColorStop(1, "rgba(255,246,211,0)");
+  ctx.fillStyle = sun;
+  ctx.fillRect(0, 0, viewWidth, viewHeight * 0.55);
+  if (activeWorld === "city") {
+    const horizon = viewHeight * 0.68;
+    ctx.fillStyle = "rgba(70,105,116,0.17)";
+    for (let i = 0; i < 18; i++) {
+      const x = ((i * 137 - view.x * 9) % (viewWidth + 100) + viewWidth + 100) % (viewWidth + 100) - 50;
+      const h = 24 + (i * 29 % 65);
+      ctx.fillRect(x, horizon - h, 38 + (i % 3) * 14, h);
+    }
+  } else {
+    ctx.fillStyle = "rgba(255,255,255,0.18)";
+    for (let i = 0; i < 5; i++) {
+      const x = (i * 191 + 70 - view.x * 5) % (viewWidth + 160);
+      const y = viewHeight * (0.18 + (i % 3) * 0.09);
+      ctx.beginPath(); ctx.ellipse(x, y, 42, 7, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(x + 18, y - 5, 25, 9, 0, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  ctx.strokeStyle = "rgba(35,75,91,0.055)";
   ctx.lineWidth = 1;
   const spacing = view.scale;
   const firstX = ((viewWidth / 2 - view.x * spacing) % spacing + spacing) % spacing;
   for (let x = firstX; x < viewWidth; x += spacing) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, viewHeight);
-    ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, viewHeight); ctx.stroke();
   }
 }
 
 function drawGround() {
   const groundY = activeWorld === "ocean" ? -8 : 0;
   const p = worldToScreen(0, groundY);
-  ctx.fillStyle = activeWorld === "ocean" ? "#786d59" : "#63745e";
+  const ground = ctx.createLinearGradient(0, p.y, 0, viewHeight);
+  if (activeWorld === "ocean") {
+    ground.addColorStop(0, "#82765f"); ground.addColorStop(1, "#4d5149");
+  } else {
+    ground.addColorStop(0, "#78866b"); ground.addColorStop(1, "#4b5a4e");
+  }
+  ctx.fillStyle = ground;
   ctx.fillRect(0, p.y, viewWidth, viewHeight - p.y + 2);
-  ctx.fillStyle = activeWorld === "ocean" ? "#9a8c70" : "#82916f";
-  ctx.fillRect(0, p.y, viewWidth, 5);
+  ctx.fillStyle = activeWorld === "ocean" ? "#b0a080" : "#a7aa8a";
+  ctx.fillRect(0, p.y, viewWidth, Math.max(3, view.scale * 0.12));
+  if (activeWorld === "city") {
+    const roadY = p.y + 12;
+    ctx.fillStyle = "#59636a";
+    ctx.fillRect(0, roadY, viewWidth, Math.max(32, view.scale * 1.45));
+    ctx.fillStyle = "rgba(232,224,190,0.72)";
+    ctx.fillRect(0, roadY + Math.max(15, view.scale * 0.68), viewWidth, 2);
+    ctx.fillStyle = "rgba(235,237,224,0.55)";
+    const dash = Math.max(18, view.scale * 0.7);
+    const offset = ((view.x * view.scale * 0.4) % (dash * 2));
+    for (let x = -dash * 2 - offset; x < viewWidth; x += dash * 2) ctx.fillRect(x, roadY + Math.max(15, view.scale * 0.68), dash, 2);
+  }
 }
 
 function drawWater(time) {
@@ -351,11 +399,29 @@ function drawWater(time) {
   ctx.lineTo(viewWidth, viewHeight);
   ctx.lineTo(0, viewHeight);
   ctx.closePath();
-  ctx.fillStyle = "rgba(35,142,184,0.72)";
+  const water = ctx.createLinearGradient(0, waterY, 0, viewHeight);
+  water.addColorStop(0, "rgba(42,145,178,0.88)");
+  water.addColorStop(0.45, "rgba(28,111,151,0.94)");
+  water.addColorStop(1, "rgba(16,70,105,0.98)");
+  ctx.fillStyle = water;
   ctx.fill();
-  ctx.strokeStyle = "rgba(215,246,250,0.65)";
+  ctx.strokeStyle = "rgba(226,248,246,0.78)";
   ctx.lineWidth = 2;
   ctx.stroke();
+  ctx.save();
+  ctx.beginPath(); ctx.rect(0, waterY + 3, viewWidth, viewHeight - waterY); ctx.clip();
+  for (let row = 0; row < 9; row++) {
+    const y = waterY + 15 + row * 15;
+    ctx.strokeStyle = `rgba(190,235,239,${0.12 - row * 0.008})`;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = 0; x <= viewWidth + 8; x += 8) {
+      const wave = Math.sin(x * 0.014 + time * 0.001 + row) * 2.2;
+      if (x === 0) ctx.moveTo(x, y + wave); else ctx.lineTo(x, y + wave);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
   ctx.restore();
 }
 
@@ -423,10 +489,33 @@ function drawEntry(entry) {
     ctx.beginPath(); ctx.arc(0, -h * 0.34, w * 0.22, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = "#263a4c"; ctx.lineWidth = Math.max(2, w * 0.07);
     ctx.beginPath(); ctx.moveTo(-w * 0.1, h * 0.42); ctx.lineTo(-w * 0.16, h * 0.5); ctx.moveTo(w * 0.1, h * 0.42); ctx.lineTo(w * 0.16, h * 0.5); ctx.stroke();
+  } else if (entry.kind === "buildingPart") {
+    const facade = ctx.createLinearGradient(-w / 2, 0, w / 2, 0);
+    facade.addColorStop(0, entry.color || "#aab8bc");
+    facade.addColorStop(0.55, "#d0d0c6");
+    facade.addColorStop(1, "#879ba3");
+    ctx.fillStyle = facade;
+    ctx.fillRect(-w / 2, -h / 2, w, h);
+    ctx.fillStyle = "rgba(53,76,88,0.68)";
+    const winW = Math.max(4, w * 0.22);
+    const winH = Math.max(5, h * 0.48);
+    ctx.fillRect(-w * 0.31, -winH * 0.25, winW, winH);
+    ctx.fillRect(w * 0.09, -winH * 0.25, winW, winH);
+    ctx.fillStyle = "rgba(188,224,231,0.72)";
+    ctx.fillRect(-w * 0.29, -winH * 0.2, winW * 0.35, winH * 0.78);
+    ctx.fillRect(w * 0.11, -winH * 0.2, winW * 0.35, winH * 0.78);
+    ctx.fillStyle = "rgba(66,82,88,0.42)";
+    ctx.fillRect(-w / 2, h * 0.39, w, Math.max(1, h * 0.035));
+    ctx.strokeStyle = "rgba(67,85,94,0.7)";
+    ctx.lineWidth = 0.8;
+    ctx.strokeRect(-w / 2, -h / 2, w, h);
   } else {
-    ctx.fillStyle = entry.color || "#c68d50";
-    ctx.strokeStyle = entry.kind === "buildingPart" ? "#72838a" : "#5d4935";
-    ctx.lineWidth = entry.kind === "buildingPart" ? 0.8 : 1.5;
+    const material = ctx.createLinearGradient(-w / 2, -h / 2, w / 2, h / 2);
+    material.addColorStop(0, entry.color || "#c68d50");
+    material.addColorStop(1, "#765b43");
+    ctx.fillStyle = material;
+    ctx.strokeStyle = "#5d4935";
+    ctx.lineWidth = 1.5;
     ctx.fillRect(-w / 2, -h / 2, w, h);
     ctx.strokeRect(-w / 2, -h / 2, w, h);
     if (entry.kind === "crate") {
@@ -471,11 +560,24 @@ function applyBuoyancy() {
   for (const entry of entries) {
     if (entry.kind !== "ship" || entry.removed) continue;
     const p = entry.body.getPosition();
-    const submerged = clamp((0.9 - p.y) / 1.2, 0, 1.4);
-    if (submerged > 0) {
-      entry.body.applyForceToCenter(V(0, submerged * 42), true);
+    const angle = entry.body.getAngle();
+    const halfHull = 2.25;
+    let totalLift = 0;
+    let torque = 0;
+    for (const sample of [-1, 0, 1]) {
+      const localX = sample * halfHull * 0.72;
+      const worldY = p.y + Math.sin(angle) * localX - Math.cos(angle) * 0.38;
+      const submerged = clamp((0.34 - worldY) / 0.82, 0, 1);
+      const lift = submerged * 17;
+      totalLift += lift;
+      torque += -sample * lift * 0.42;
+    }
+    if (totalLift > 0) {
+      entry.body.applyForceToCenter(V(0, totalLift), true);
+      entry.body.applyTorque(torque, true);
       const v = entry.body.getLinearVelocity();
-      entry.body.setLinearVelocity(V(v.x * 0.995, v.y * 0.98));
+      entry.body.setLinearVelocity(V(v.x * 0.998, v.y * 0.994));
+      entry.body.setAngularVelocity(entry.body.getAngularVelocity() * 0.992);
     }
   }
 }
