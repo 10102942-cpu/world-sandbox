@@ -7,7 +7,7 @@
   class AtmosphereSimulation {
     constructor() {
       this.density = 1.225; // kg/m³, sea-level reference
-      this.windSpeed = 2.4; // m/s
+      this.windSpeed = 2; // m/s
       this.windDirection = 1;
       this.time = 0;
       this.showFlow = false;
