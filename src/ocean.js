@@ -7,7 +7,7 @@
       this.waveHeight = 0.18;
       this.waveSpeed = 1;
       this.seaLevel = 0;
-      this.wind = 1.5;
+      this.wind = 2;
       this.windDirection = 1;
       this.rain = 0;
       this.weather = "calm";
@@ -32,7 +32,7 @@
     setWeather(weather) {
       this.weather = weather;
       if (weather === "calm") {
-        this.configure({ waveHeight: 0.18, wind: 1.5, rain: 0 });
+        this.configure({ waveHeight: 0.18, wind: 2, rain: 0 });
       } else if (weather === "breezy") {
         this.configure({ waveHeight: 0.42, wind: 8, rain: 0.04 });
       } else if (weather === "storm") {
@@ -223,6 +223,20 @@
       ctx.strokeStyle = "rgba(224,249,249,0.9)";
       ctx.lineWidth = 2;
       ctx.stroke();
+      for (const wake of this.wakes) {
+        const wx = wake.x + wake.direction * wake.age * 2.4;
+        const sx = width / 2 + (wx - view.x) * viewScale;
+        const sy = surfaceY(sx);
+        const fade = Math.max(0, 1 - wake.age / wake.life);
+        if (sx < -60 || sx > width + 60 || fade <= 0) continue;
+        ctx.fillStyle = `rgba(232,249,245,${0.34 * fade})`;
+        for (let i = 0; i < 4; i++) {
+          const offset = (i - 1.5) * 10;
+          ctx.beginPath();
+          ctx.ellipse(sx + offset, sy + 3 + Math.sin(this.time * 2 + i) * 1.5, 5 + fade * 3, 1.4, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
       ctx.save();
       ctx.beginPath();
       for (let x = 0; x <= width + 8; x += 8) {
