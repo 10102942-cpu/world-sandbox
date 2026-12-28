@@ -2,3 +2,5 @@
 .ocean-controls{margin-top:5px;padding-bottom:10px}.sea-select{width:calc(100% - 12px);margin:0 6px 8px;padding:8px 9px;border:1px solid #32485d;border-radius:6px;background:#172635;color:#e6f2f8;font-size:11px}.sea-readout{display:flex;justify-content:space-between;margin:13px 6px 5px;padding:9px 8px;background:#142b3a;border:1px solid #2d5063;border-radius:6px;font-size:10px;color:#9bb3c5}.sea-readout b{color:#71d3e9}.sea-tool.active{background:#244354;border-color:#58a9c6;color:#fff}.sea-tool.active span{color:#81e0f6}@media(max-width:760px){.ocean-controls .panel-heading{font-size:8px}.sea-select{font-size:10px;padding:7px 5px}.sea-readout{font-size:9px}.ocean-controls .hint{font-size:9px}}
 
 .particle-tool.active{background:#2a3b30;border-color:#587c5f;color:#f0f8eb}.particle-tool.active span{color:#a7d98d}#particle-count{color:#8bd3a7}
+
+.matter-tool.active{background:#47362a;border-color:#9a7652;color:#fff0dc}.matter-tool.active span{color:#ffd29c}#matter-count{color:#e5bc8e}
