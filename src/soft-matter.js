@@ -201,10 +201,13 @@
       const windY = Number.isFinite(env.windY) ? env.windY : 0;
       if (node.boundary && (windX || windY)) {
         const rx = windX - node.vx, ry = windY - node.vy;
-        fx += rx * mat.airDrag * (1 + Math.hypot(rx, ry) * 0.035);
-        fy += ry * mat.airDrag * (1 + Math.hypot(rx, ry) * 0.035);
-        // A small lift term emerges from horizontal airflow over an exposed surface.
-        if (Math.abs(rx) > 0.1) fy += Math.abs(rx) * Math.min(2, Math.abs(rx) * 0.035) * (node.row === body.rows - 1 ? 1 : -0.12);
+        const relativeSpeed = Math.hypot(rx, ry);
+        const dynamicPressure = relativeSpeed * relativeSpeed * 0.00012;
+        const directionScale = relativeSpeed > 0.001 ? dynamicPressure / relativeSpeed : 0;
+        fx += rx * directionScale * mat.airDrag;
+        fy += ry * directionScale * mat.airDrag;
+        // Exposed upper nodes receive a small aerodynamic lift component.
+        if (Math.abs(rx) > 0.1 && node.row === body.rows - 1) fy += rx * rx * 0.00008 * mat.airDrag;
       }
       if (body.buoyancy && typeof env.waterSurfaceAt === "function") {
         const surface = env.waterSurfaceAt(node.x);
@@ -251,6 +254,27 @@
         heatDelta.set(b, (heatDelta.get(b) || 0) + flow * 0.5);
       }
       for (const [node, delta] of heatDelta) node.temp += delta;
+    }
+
+    _accumulateSpringForces(body) {
+      for (const spring of body.springs) {
+        if (spring.broken) continue;
+        const a = spring.a, b = spring.b;
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const distance = Math.max(0.0001, Math.hypot(dx, dy));
+        const nx = dx / distance, ny = dy / distance;
+        const averageTemp = (a.temp + b.temp) * 0.5;
+        const targetLength = spring.baseRest * clamp(1 + body.materialProps.expansion * (averageTemp - 20), 0.94, 1.12);
+        const extension = distance - targetLength;
+        const relativeRadialVelocity = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+        const charFactor = 1 - Math.max(a.char, b.char) * 0.76;
+        const thermalFactor = averageTemp > 100 ? Math.max(0.08, 1 - (averageTemp - 100) / 1000 * 0.9) : 1;
+        const springForce = extension * spring.stiffness * 18 * charFactor * thermalFactor + relativeRadialVelocity * spring.damping * 0.85;
+        a.fx += nx * springForce;
+        a.fy += ny * springForce;
+        b.fx -= nx * springForce;
+        b.fy -= ny * springForce;
+      }
     }
 
     _solveSprings(body, dt) {
@@ -301,11 +325,13 @@
       for (const body of this.bodies) {
         if (body.removed) continue;
         this._stepThermal(body, h, env);
+        for (const node of body.nodes) { node.fx = 0; node.fy = 0; }
+        this._accumulateSpringForces(body);
         for (const node of body.nodes) {
           if (node.removed) continue;
           node.oldX = node.x; node.oldY = node.y;
           const force = this._nodeForces(node, body, env, h);
-          node.fx = force.fx; node.fy = force.fy;
+          node.fx += force.fx; node.fy += force.fy;
           if (!node.fixed) {
             node.vx += node.fx / Math.max(0.02, node.mass) * h;
             node.vy += node.fy / Math.max(0.02, node.mass) * h;
