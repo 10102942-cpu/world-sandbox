@@ -12,6 +12,7 @@
       this.rain = 0;
       this.weather = "calm";
       this.wakes = [];
+      this.tsunamis = [];
       this.bubbles = [];
       this.vortices = [];
       this.spray = [];
@@ -55,7 +56,45 @@
         const envelope = Math.exp(-(dx * dx) / (wake.width * wake.width)) * Math.max(0, 1 - wake.age / wake.life);
         y += Math.sin(dx * 3.1 - wake.age * 5.2) * wake.amplitude * envelope;
       }
+      for (const tsunami of this.tsunamis) {
+        const center = tsunami.originX + tsunami.direction * tsunami.speed * tsunami.age;
+        const dx = x - center;
+        const fade = Math.max(0, 1 - tsunami.age / tsunami.duration);
+        const crest = Math.exp(-(dx * dx) / (2 * tsunami.width * tsunami.width));
+        const troughDx = dx + tsunami.direction * tsunami.width * 1.45;
+        const trough = Math.exp(-(troughDx * troughDx) / (2 * tsunami.width * tsunami.width * 1.25));
+        y += tsunami.amplitude * fade * (crest - 0.24 * trough);
+      }
       return y;
+    }
+
+    currentAt(x, y = 0) {
+      let current = 0;
+      for (const tsunami of this.tsunamis) {
+        const center = tsunami.originX + tsunami.direction * tsunami.speed * tsunami.age;
+        const dx = x - center;
+        const fade = Math.max(0, 1 - tsunami.age / tsunami.duration);
+        const envelope = Math.exp(-(dx * dx) / (2 * tsunami.width * tsunami.width));
+        const depthFactor = clamp(1 + (this.surfaceAt(x) - y) * 0.08, 0.8, 1.5);
+        current += tsunami.direction * tsunami.amplitude * tsunami.speed /
+          Math.max(1, tsunami.width) * envelope * fade * 0.22 * depthFactor;
+      }
+      return { x: clamp(current, -3.5, 3.5), y: 0 };
+    }
+
+    triggerTsunami(originX, amplitude = 2.2, direction = 1) {
+      const event = {
+        originX: Number.isFinite(originX) ? originX : 0,
+        amplitude: Math.max(0.7, Math.min(3.8, amplitude)),
+        direction: direction < 0 ? -1 : 1,
+        speed: 4.6,
+        width: 4.8,
+        age: 0,
+        duration: 32
+      };
+      this.tsunamis.push(event);
+      if (this.tsunamis.length > 3) this.tsunamis.shift();
+      return event;
     }
 
     addWave(x, strength = 1) {
@@ -156,6 +195,8 @@
       this.lightning = Math.max(0, this.lightning - dt);
       for (const wake of this.wakes) wake.age += dt;
       this.wakes = this.wakes.filter(w => w.age < w.life);
+      for (const tsunami of this.tsunamis) tsunami.age += dt;
+      this.tsunamis = this.tsunamis.filter(event => event.age < event.duration);
       for (const vortex of this.vortices) vortex.age += dt;
       this.vortices = this.vortices.filter(v => v.age < v.life);
       for (const particle of this.spray) { particle.x += particle.vx * dt; particle.y += particle.vy * dt; particle.vy -= 1.25 * dt; particle.life -= dt; }
@@ -208,7 +249,7 @@
             const dragY = Math.max(-7, Math.min(7, -v.y * 0.75 * submerged));
             const point = body.getWorldPoint({ x: localX, y: localY });
             body.applyForce({ x: dragX, y: lift + dragY }, point, true);
-            const current = Math.sin(this.time * 0.18 + wx * 0.03) * 0.22;
+            const current = Math.sin(this.time * 0.18 + wx * 0.03) * 0.22 + this.currentAt(wx, wy).x;
             body.applyForce({ x: current * submerged, y: 0 }, point, true);
           }
         }
@@ -280,6 +321,20 @@
       ctx.strokeStyle = "rgba(224,249,249,0.9)";
       ctx.lineWidth = 2;
       ctx.stroke();
+      for (const tsunami of this.tsunamis) {
+        const center = tsunami.originX + tsunami.direction * tsunami.speed * tsunami.age;
+        const sx = width / 2 + (center - view.x) * viewScale;
+        const sy = surfaceY(sx);
+        const fade = Math.max(0, 1 - tsunami.age / tsunami.duration);
+        if (sx > -80 && sx < width + 80 && fade > 0.02) {
+          ctx.strokeStyle = "rgba(235,250,249," + (0.35 + fade * 0.45) + ")";
+          ctx.lineWidth = 3 + fade * 3;
+          ctx.beginPath(); ctx.ellipse(sx, sy, 42 * fade + 10, 5 * fade + 2, 0, 0, Math.PI * 2); ctx.stroke();
+          ctx.strokeStyle = "rgba(230,246,246," + (0.12 + fade * 0.18) + ")";
+          ctx.lineWidth = 7;
+          ctx.beginPath(); ctx.ellipse(sx, sy + 3, 65 * fade + 18, 9 * fade + 3, 0, 0, Math.PI * 2); ctx.stroke();
+        }
+      }
       for (const wake of this.wakes) {
         const wx = wake.x + wake.direction * wake.age * 2.4;
         const sx = width / 2 + (wx - view.x) * viewScale;
