@@ -23,6 +23,12 @@
       this.lastStats = { nodes: 0, springs: 0, broken: 0, hot: 0 };
     }
 
+    clear() {
+      this.bodies.length = 0;
+      this.nodeCount = 0;
+      this.lastStats = { nodes: 0, springs: 0, broken: 0, hot: 0 };
+    }
+
     createGrid(options = {}) {
       const cols = clamp(Math.floor(options.cols || 8), 2, 28);
       const rows = clamp(Math.floor(options.rows || 4), 2, 16);
@@ -334,7 +340,8 @@
         const xs = body.nodes.map(n => n.x), ys = body.nodes.map(n => n.y);
         const minX = Math.min(...xs), maxX = Math.max(...xs);
         const minY = Math.min(...ys), maxY = Math.max(...ys);
-        proxies.push({ kind: "softBody", body, x: (minX + maxX) / 2, y: (minY + maxY) / 2, width: maxX - minX, height: maxY - minY });
+        const centerX = (minX + maxX) / 2, centerY = (minY + maxY) / 2;
+        proxies.push({ kind: "softBody", body: { getPosition: () => ({ x: centerX, y: centerY }), getAngle: () => 0, isDynamic: () => false }, x: centerX, y: centerY, width: Math.max(0.1, maxX - minX), height: Math.max(0.1, maxY - minY) });
       }
       return proxies;
     }
