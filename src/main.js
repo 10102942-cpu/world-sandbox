@@ -161,7 +161,7 @@ function buildOcean() {
     const halfSpan = Math.max(12, viewWidth / view.scale / 2);
     particleWorld.seedOcean(view.x - halfSpan, view.x + halfSpan, ocean ? ocean.seaLevel : 0, -8, x => ocean ? ocean.surfaceAt(x) : 0);
   }
-  if (softMatter) softMatter.createFloatingMesh(-7.5, 0.35);
+  if (softMatter) softMatter.createFloatingMesh(-10.2, 0.35);
 }
 
 function clearWorld() {
@@ -357,7 +357,7 @@ function spawn(type) {
   } else if (type === "npc") {
     entry = makeNPC(view.x, 1.2);
   } else if (type === "soft") {
-    if (activeWorld === "ocean") softMatter.createFloatingMesh(view.x - 2, Math.max(0.2, ocean ? ocean.seaLevel - 0.1 : 0.2));
+    if (activeWorld === "ocean") softMatter.createFloatingMesh(view.x - 10, Math.max(0.2, ocean ? ocean.seaLevel - 0.1 : 0.2));
     else softMatter.createSoilPatch(view.x - 1, 0.5, 8, 4);
     updateCount();
     toast(activeWorld === "ocean" ? "Casco flexible creado · partículas conectadas" : "Masa de terreno creada · red de resortes");
@@ -650,7 +650,7 @@ function frame(time) {
       world.step(1 / 60);
       if (softMatter) softMatter.step(1 / 60, {
         groundY: activeWorld === "ocean" ? -8 : 0,
-        windX: activeWorld === "ocean" && ocean ? ocean.wind * ocean.windDirection * 0.055 : 0,
+        windX: activeWorld === "ocean" && ocean ? ocean.wind * ocean.windDirection : 0,
         windY: 0,
         waterSurfaceAt: activeWorld === "ocean" && ocean ? x => ocean.surfaceAt(x) : null,
         waterDensity: 1,
