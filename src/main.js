@@ -948,7 +948,9 @@ function advanceEarthquake(dt) {
   const maxTravelDelay = Math.hypot(visibleHalfWidth, (event.depthKm / 70) * 8) / 20;
   if (event.elapsed >= event.duration + maxTravelDelay + 0.2) {
     earthquakeEvent = null;
-    return null;
+    const zeroMotion = { x: 0, y: 0, vx: 0, vy: 0, ax: 0, ay: 0 };
+    zeroMotion.at = () => zeroMotion;
+    return zeroMotion;
   }
   const at = worldX => sampleEarthquakeMotion(event, worldX);
   const motion = at(view.x);
@@ -1038,7 +1040,7 @@ function frame(time) {
           airDensity: atmosphere ? atmosphere.density : 1.225,
           groundMotion: currentGroundMotion,
           groundMotionAt: currentGroundMotion && currentGroundMotion.at ? x => currentGroundMotion.at(x) : null,
-          seismicAcceleration: currentGroundMotion,
+          seismicAcceleration: currentGroundMotion ? { x: currentGroundMotion.ax, y: currentGroundMotion.ay } : null,
           seismicAccelerationAt: currentGroundMotion && currentGroundMotion.at ? (x, y) => currentGroundMotion.at(x) : null,
           waterSurfaceAt: activeWorld === "ocean" && ocean ? x => ocean.surfaceAt(x) : null,
           waterCurrentAt: activeWorld === "ocean" && ocean ? (x, y) => ocean.currentAt(x, y) : null,
@@ -1057,7 +1059,7 @@ function frame(time) {
         airDensity: atmosphere ? atmosphere.density : 1.225,
         liquidPressure: activeWorld === "ocean",
         waterCurrentAt: activeWorld === "ocean" && ocean ? (x, y) => ocean.currentAt(x, y) : null,
-        seismicAcceleration: currentGroundMotion,
+        seismicAcceleration: currentGroundMotion ? { ax: currentGroundMotion.ax, ay: currentGroundMotion.ay } : null,
         seismicAccelerationAt: currentGroundMotion && currentGroundMotion.at ? (x, y) => currentGroundMotion.at(x) : null,
         time: ocean ? ocean.time : 0
       });
