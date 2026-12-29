@@ -254,6 +254,28 @@
       return broken;
     }
 
+    // Accumulate local damage on buildings instead of cutting every nearby spring.
+    impactBuildingAt(target, x, y, radius, energy) {
+      if (!target || target.removed || target.visual?.type !== "building") return 0;
+      let affected = 0;
+      for (const spring of target.springs) {
+        if (spring.broken) continue;
+        const mx = (spring.a.x + spring.b.x) * 0.5;
+        const my = (spring.a.y + spring.b.y) * 0.5;
+        const distance = Math.hypot(mx - x, my - y);
+        if (distance >= radius) continue;
+        const resistance = spring.reinforced ? 3 : 1;
+        const increment = Math.min(0.18, Math.max(0, energy) * 0.002 / resistance) * (1 - distance / radius);
+        spring.damage = clamp((spring.damage || 0) + increment, 0, 1);
+        affected++;
+        if (spring.damage >= 0.92) {
+          spring.broken = true;
+          spring.a.debris = spring.b.debris = true;
+        }
+      }
+      return affected;
+    }
+
     createSoilPatch(x, y, cols = 8, rows = 4) {
       return this.createGrid({
         x, y, cols, rows, spacing: 0.29, material: "soil",
