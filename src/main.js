@@ -197,8 +197,8 @@ function addTwinTowersLandmark() {
   // Dos rascacielos ficticios construidos con la malla estructural destructible habitual.
   // No recrean un edificio real ni un suceso histórico.
   const towers = [
-    { x: 29, floors: 21, columns: 2, label: "Rascacielos Norte" },
-    { x: 32.2, floors: 21, columns: 2, label: "Rascacielos Sur" }
+    { x: 29, floors: 21, columns: 2, label: "Torre Norte" },
+    { x: 32.2, floors: 21, columns: 2, label: "Torre Sur" }
   ];
   for (const tower of towers) {
     const group = makeBuilding(tower.x, tower.floors, tower.columns);
