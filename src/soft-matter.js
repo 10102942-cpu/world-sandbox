@@ -171,7 +171,7 @@
         // Continuous footing: anchor the lowest embedded row to the moving ground.
         // The anchors inherit groundMotion in step(), so they move with the terrain
         // during earthquakes instead of acting as immovable world-space pins.
-        fixedNodeAt: (row, col) => row < foundationRows,
+        fixedNodeAt: (row, col) => row <= foundationRows,
         springMaterialAt: (a, b, kind) => {
           // Tall buildings need a continuous braced frame from the first frame,
           // not just reinforced verticals and floor beams. Reinforce the diagonal
