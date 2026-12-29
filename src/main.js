@@ -651,6 +651,35 @@ function drawGround() {
   }
 }
 
+function drawEarthquakeFocus() {
+  if (activeWorld !== "city" || !earthquakeEvent) return;
+  const event = earthquakeEvent;
+  const groundMotion = currentGroundMotion && currentGroundMotion.at ? currentGroundMotion.at(event.epicenterX) : null;
+  const surface = worldToScreen(event.epicenterX, groundMotion ? groundMotion.y : 0);
+  const depthRatio = Math.sqrt(event.depthKm / 700);
+  const focus = { x: surface.x, y: Math.min(viewHeight - 28, surface.y + 24 + depthRatio * viewHeight * 0.42) };
+  ctx.save();
+  ctx.setLineDash([5, 5]);
+  ctx.strokeStyle = "rgba(255,220,128,0.72)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(surface.x, surface.y); ctx.lineTo(focus.x, focus.y); ctx.stroke();
+  ctx.setLineDash([]);
+  const waveRadius = 18 + event.elapsed * 46;
+  ctx.strokeStyle = "rgba(255,220,128,0.42)";
+  ctx.lineWidth = 2;
+  for (let ring = 0; ring < 2; ring++) {
+    const radius = waveRadius - ring * 34;
+    if (radius > 0) { ctx.globalAlpha = Math.max(0.12, 0.55 - ring * 0.18); ctx.beginPath(); ctx.arc(focus.x, focus.y, radius, 0, Math.PI * 2); ctx.stroke(); }
+  }
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = "#ffd36a"; ctx.beginPath(); ctx.arc(surface.x, surface.y, 5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#ffb84c"; ctx.beginPath(); ctx.arc(focus.x, focus.y, 6, 0, Math.PI * 2); ctx.fill();
+  ctx.font = "bold 10px system-ui"; ctx.textAlign = "left";
+  ctx.fillStyle = "#fff0c8"; ctx.fillText("EPICENTRO", surface.x + 9, surface.y - 9);
+  ctx.fillStyle = "#ffe0a3"; ctx.fillText("HIPOCENTRO · " + event.depthKm + " km", focus.x + 10, focus.y + 4);
+  ctx.restore();
+}
+
 function drawWater(time) {
   if (activeWorld !== "ocean" || !ocean) return;
   ocean.draw(ctx, viewWidth, viewHeight, view, view.scale, worldToScreen, time);
@@ -851,6 +880,7 @@ function draw(time) {
   }
   drawBackground();
   drawGround();
+  drawEarthquakeFocus();
   drawWater(time);
   if (atmosphere) atmosphere.draw(ctx, viewWidth, viewHeight, view, worldToScreen, view.scale);
   for (const entry of entries) drawEntry(entry);
@@ -874,22 +904,30 @@ function readDisasterIntensity() {
   return clamp(Number(document.querySelector("#disaster-intensity").value) / 100, 0.2, 1);
 }
 
-function advanceEarthquake(dt) {
-  if (!earthquakeEvent) return null;
-  earthquakeEvent.elapsed += dt;
-  const event = earthquakeEvent;
-  if (event.elapsed >= event.duration) {
-    earthquakeEvent = null;
-    return { x: 0, y: 0, vx: 0, vy: 0, ax: 0, ay: 0 };
-  }
-  const t = event.elapsed;
+function earthquakeDepthClass(depthKm) {
+  if (depthKm < 70) return "superficial";
+  if (depthKm < 300) return "intermedio";
+  return "profundo";
+}
+
+function sampleEarthquakeMotion(event, worldX) {
+  const horizontalDistance = Math.abs(worldX - event.epicenterX);
+  // Simulación calibrada para el mundo del juego: el foco más profundo y
+  // los puntos más alejados producen una respuesta superficial menor.
+  const depthRatio = event.depthKm / 70;
+  const distanceRatio = horizontalDistance / 12;
+  const attenuation = 1 / Math.sqrt(1 + depthRatio * depthRatio + distanceRatio * distanceRatio);
+  const hypocentralDistance = Math.hypot(horizontalDistance, depthRatio * 8);
+  const localTime = event.elapsed - hypocentralDistance / 20;
+  if (localTime <= 0 || localTime >= event.duration) return { x: 0, y: 0, vx: 0, vy: 0, ax: 0, ay: 0 };
+  const t = localTime;
   const omega = Math.PI * 2 * event.frequency;
   const envelope = Math.sin(Math.PI * t / event.duration);
   const envelopeRate = Math.PI / event.duration * Math.cos(Math.PI * t / event.duration);
   const envelopeAccel = -Math.PI * Math.PI / (event.duration * event.duration) * envelope;
   const phaseX = omega * t;
   const phaseY = omega * 1.31 * t + 0.7;
-  const amplitude = event.amplitude;
+  const amplitude = event.amplitude * attenuation;
   const x = amplitude * envelope * Math.sin(phaseX);
   const vx = amplitude * (envelopeRate * Math.sin(phaseX) + envelope * omega * Math.cos(phaseX));
   const ax = amplitude * ((envelopeAccel - envelope * omega * omega) * Math.sin(phaseX) + 2 * envelopeRate * omega * Math.cos(phaseX));
@@ -898,11 +936,28 @@ function advanceEarthquake(dt) {
   const y = verticalAmplitude * envelope * Math.sin(phaseY);
   const vy = verticalAmplitude * (envelopeRate * Math.sin(phaseY) + envelope * verticalOmega * Math.cos(phaseY));
   const ay = verticalAmplitude * ((envelopeAccel - envelope * verticalOmega * verticalOmega) * Math.sin(phaseY) + 2 * envelopeRate * verticalOmega * Math.cos(phaseY));
-  const motion = { x, y, vx, vy, ax, ay };
+  return { x, y, vx, vy, ax, ay, attenuation };
+}
+
+function advanceEarthquake(dt) {
+  if (!earthquakeEvent) return null;
+  const event = earthquakeEvent;
+  event.elapsed += dt;
+  // Keep the event alive long enough for the wavefront to reach the visible area.
+  const visibleHalfWidth = Math.max(12, viewWidth / Math.max(1, view.scale) * 0.5);
+  const maxTravelDelay = Math.hypot(visibleHalfWidth, (event.depthKm / 70) * 8) / 20;
+  if (event.elapsed >= event.duration + maxTravelDelay + 0.2) {
+    earthquakeEvent = null;
+    return null;
+  }
+  const at = worldX => sampleEarthquakeMotion(event, worldX);
+  const motion = at(view.x);
+  motion.at = at;
   for (const entry of entries) {
     if (!entry || entry.removed || entry.softBody || !entry.body.isDynamic()) continue;
+    const localMotion = at(entry.body.getPosition().x);
     const mass = Math.max(0.01, entry.body.getMass());
-    entry.body.applyForceToCenter(V(-ax * mass * 0.65, -ay * mass * 0.65), true);
+    entry.body.applyForceToCenter(V(-localMotion.ax * mass * 0.65, -localMotion.ay * mass * 0.65), true);
   }
   return motion;
 }
@@ -910,15 +965,19 @@ function advanceEarthquake(dt) {
 function triggerEarthquake() {
   if (activeWorld !== "city") switchWorld("city");
   const intensity = readDisasterIntensity();
+  const depthControl = document.querySelector("#earthquake-depth");
+  const depthKm = depthControl ? clamp(Number(depthControl.value) || 0, 0, 700) : 10;
+  const category = earthquakeDepthClass(depthKm);
   earthquakeEvent = {
     elapsed: 0,
     duration: 9 + intensity * 5,
     amplitude: 0.10 + intensity * 0.72,
-    frequency: 0.9 + intensity * 0.55
+    frequency: 0.9 + intensity * 0.55,
+    depthKm,
+    epicenterX: view.x
   };
-  toast("Terremoto iniciado · sacudida del terreno y los cimientos");
+  toast("Terremoto " + category + " · foco a " + depthKm + " km de profundidad");
 }
-
 function triggerTsunami() {
   if (activeWorld !== "ocean") switchWorld("ocean");
   if (!ocean) return;
@@ -978,7 +1037,9 @@ function frame(time) {
           airVelocityAt: atmosphere ? (x, y) => atmosphere.windAt(x, y) : null,
           airDensity: atmosphere ? atmosphere.density : 1.225,
           groundMotion: currentGroundMotion,
-          seismicAcceleration: currentGroundMotion ? { x: currentGroundMotion.ax, y: currentGroundMotion.ay } : null,
+          groundMotionAt: currentGroundMotion && currentGroundMotion.at ? x => currentGroundMotion.at(x) : null,
+          seismicAcceleration: currentGroundMotion,
+          seismicAccelerationAt: currentGroundMotion && currentGroundMotion.at ? (x, y) => currentGroundMotion.at(x) : null,
           waterSurfaceAt: activeWorld === "ocean" && ocean ? x => ocean.surfaceAt(x) : null,
           waterCurrentAt: activeWorld === "ocean" && ocean ? (x, y) => ocean.currentAt(x, y) : null,
           waterDensity: 1,
@@ -996,7 +1057,8 @@ function frame(time) {
         airDensity: atmosphere ? atmosphere.density : 1.225,
         liquidPressure: activeWorld === "ocean",
         waterCurrentAt: activeWorld === "ocean" && ocean ? (x, y) => ocean.currentAt(x, y) : null,
-        seismicAcceleration: currentGroundMotion ? { x: currentGroundMotion.ax, y: currentGroundMotion.ay } : null,
+        seismicAcceleration: currentGroundMotion,
+        seismicAccelerationAt: currentGroundMotion && currentGroundMotion.at ? (x, y) => currentGroundMotion.at(x) : null,
         time: ocean ? ocean.time : 0
       });
       processImpacts();
@@ -1196,6 +1258,16 @@ if (randomCityButton) randomCityButton.addEventListener("click", () => {
     ? generatedRandomBuildingCount + " edificios aleatorios generados"
     : "No hay capacidad disponible para más edificios");
 });
+const earthquakeDepthInput = document.querySelector("#earthquake-depth");
+function updateEarthquakeDepthLabel() {
+  if (!earthquakeDepthInput) return;
+  const depth = Number(earthquakeDepthInput.value);
+  const category = earthquakeDepthClass(depth);
+  const output = document.querySelector("#earthquake-depth-value");
+  if (output) output.textContent = depth + " km · " + category;
+}
+if (earthquakeDepthInput) earthquakeDepthInput.addEventListener("input", updateEarthquakeDepthLabel);
+updateEarthquakeDepthLabel();
 document.querySelector("#earthquake-btn").addEventListener("click", triggerEarthquake);
 document.querySelector("#tsunami-btn").addEventListener("click", triggerTsunami);
 document.querySelector("#disaster-intensity").addEventListener("input", event => {
