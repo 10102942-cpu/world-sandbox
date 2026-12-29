@@ -1,7 +1,6 @@
 name: Diseño de la comunidad
 description: Publica un edificio o barco para que todos puedan usarlo.
 title: "[Diseño] "
-labels: ["community-design"]
 body:
   - type: markdown
     attributes:
