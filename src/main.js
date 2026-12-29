@@ -1341,6 +1341,23 @@ document.querySelector("#speed").addEventListener("input", event => {
 
 window.addEventListener("resize", resize);
 
+// Public bridge for the building/ship editor and community designs.
+window.WorldSandboxEditor = {
+  createDesign(design) {
+    if (!design || !["building", "ship"].includes(design.type)) throw new Error("Tipo de diseño no válido");
+    if (design.type === "building") {
+      const floors = clamp(Number(design.floors) || 5, 2, 21), columns = clamp(Number(design.columns) || 5, 2, 8);
+      const group = makeBuilding(view.x, floors, columns);
+      if (!group || !group.structure) throw new Error("No se pudo crear el edificio");
+      selected = group.parts[0]; showSelection(selected); return { type: "building", floors, columns };
+    }
+    const material = ["steel", "wood", "aluminium", "composite"].includes(design.material) ? design.material : "steel";
+    selectedShipMaterial = material;
+    const entry = makeShip(view.x, activeWorld === "ocean" ? 2.5 : 4.5);
+    if (!entry) throw new Error("No se pudo crear el barco");
+    selected = entry; showSelection(selected); return { type: "ship", material };
+  }
+};
 function init() {
   if (!P || !ctx || !ocean || !particleWorld || !softMatter || !atmosphere) {
     document.querySelector("#canvas-error").hidden = false;
