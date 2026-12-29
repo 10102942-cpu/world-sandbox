@@ -812,9 +812,9 @@ function triggerEarthquake() {
   const intensity = readDisasterIntensity();
   earthquakeEvent = {
     elapsed: 0,
-    duration: 10 + intensity * 6,
-    amplitude: 0.12 + intensity * 1.08,
-    frequency: 1.7 + intensity * 1.0
+    duration: 9 + intensity * 5,
+    amplitude: 0.10 + intensity * 0.72,
+    frequency: 0.9 + intensity * 0.55
   };
   toast("Terremoto iniciado · sacudida del terreno y los cimientos");
 }
