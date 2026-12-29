@@ -292,9 +292,12 @@
             p.vy -= gravity * h;
             if (p.kind === "water" && Number.isFinite(options.wind)) p.vx += options.wind * 0.0015 * h * (options.windDirection || 1);
           }
-          if (options.seismicAcceleration) {
-            p.vx -= (options.seismicAcceleration.x || 0) * h * 0.65;
-            p.vy -= (options.seismicAcceleration.y || 0) * h * 0.65;
+          const localSeismic = typeof options.seismicAccelerationAt === "function"
+            ? options.seismicAccelerationAt(p.x, p.y)
+            : options.seismicAcceleration;
+          if (localSeismic) {
+            p.vx -= (localSeismic.ax || 0) * h * 0.65;
+            p.vy -= (localSeismic.ay || 0) * h * 0.65;
           }
           // Quadratic air resistance: Fd = 1/2 rho Cd A v².
           // Liquid particles inside the ocean use fluid pressure/viscosity instead.
