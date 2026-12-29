@@ -272,19 +272,13 @@ function switchWorld(type) {
       pendingImpacts.push({ group: a.group || a, hit: a, impactor: b, point: manifold && manifold.points && manifold.points[0] });
     }
 
-    // Aircraft crash effects are limited to terrain and ordinary sandbox props.
-    // Building contacts are deliberately excluded from aircraft-impact behavior.
-    const plane = a && a.kind === "plane" ? a : b && b.kind === "plane" ? b : null;
-    const other = plane === a ? b : a;
-    if (plane && (!other || other.kind === "crate" || other.kind === "ship")) {
-      const planeVelocity = plane.body.getLinearVelocity();
-      const otherVelocity = other && other.body ? other.body.getLinearVelocity() : V(0, 0);
-      const relativeSpeed = Math.hypot(planeVelocity.x - otherVelocity.x, planeVelocity.y - otherVelocity.y);
-      const angularSpeed = Math.abs(plane.body.getAngularVelocity());
-      if (relativeSpeed >= 4.2 || angularSpeed >= 2.1) {
-        const manifold = contact.getWorldManifold ? contact.getWorldManifold() : null;
-        pendingPlaneCrashes.push({ entry: plane, point: manifold && manifold.points && manifold.points[0] });
-      }
+    // Any physical contact involving an aircraft causes a visual game-style crash burst.
+    // The burst is cosmetic: it adds no blast force and does not damage nearby objects.
+    const aircraft = [a, b].filter(entry => entry && entry.kind === "plane");
+    if (aircraft.length) {
+      const manifold = contact.getWorldManifold ? contact.getWorldManifold() : null;
+      const point = manifold && manifold.points && manifold.points[0];
+      for (const plane of aircraft) pendingPlaneCrashes.push({ entry: plane, point });
     }
   });
   if (ocean) {
