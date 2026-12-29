@@ -905,8 +905,8 @@ function readDisasterIntensity() {
 }
 
 function earthquakeDepthClass(depthKm) {
-  if (depthKm < 70) return "superficial";
-  if (depthKm < 300) return "intermedio";
+  if (depthKm <= 70) return "superficial";
+  if (depthKm <= 300) return "intermedio";
   return "profundo";
 }
 
