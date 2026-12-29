@@ -12,6 +12,7 @@
   <script defer src="./src/soft-matter.js"></script>
   <script defer src="./src/atmosphere.js"></script>
   <script defer src="./src/main.js"></script>
+  <script defer src="./src/community-editor.js"></script>
 </head>
 <body>
   <div id="app">
@@ -45,6 +46,15 @@
         <button class="tool spawn" data-object="crate"><span>□</span> Caja física</button>
         <button class="tool spawn" data-object="npc"><span>♟</span> Persona</button>
         <button class="tool spawn" data-object="soft"><span>⌘</span> Malla de resortes</button>
+        <div class="separator"></div><div class="panel-heading">EDITOR Y COMUNIDAD</div>
+        <label class="setting-label" for="design-type">Diseño</label><select id="design-type" class="sea-select"><option value="building">Edificio</option><option value="ship">Barco</option></select>
+        <label class="setting-label" for="design-name">Nombre</label><input id="design-name" class="sea-select" maxlength="48" value="Mi diseño">
+        <div id="building-editor-fields"><label class="setting-label" for="design-floors">Pisos</label><input id="design-floors" type="range" min="2" max="21" value="6"><label class="setting-label" for="design-columns">Columnas</label><input id="design-columns" type="range" min="2" max="8" value="5"></div>
+        <div id="ship-editor-fields" hidden><label class="setting-label" for="design-material">Material del casco</label><select id="design-material" class="sea-select"><option value="steel">Acero</option><option value="wood">Madera</option><option value="aluminium">Aluminio</option><option value="composite">Compuesto</option></select></div>
+        <button id="design-create" class="tool">＋ Crear diseño</button><button id="design-export" class="tool">⇩ Exportar diseño JSON</button>
+        <textarea id="design-json" class="sea-select" rows="4" placeholder="Pega aquí un diseño JSON para cargarlo"></textarea><button id="design-import" class="tool">⇧ Cargar JSON</button>
+        <button id="design-publish" class="tool">↗ Publicar en la comunidad</button><button id="design-gallery-refresh" class="tool">↻ Actualizar galería pública</button><div id="design-gallery" class="hint">Cargando galería…</div>
+        <p class="hint">Para publicar necesitas una cuenta de GitHub. Los diseños publicados son visibles para todos.</p>
         <div class="separator"></div>
         <div class="panel-heading">HERRAMIENTAS</div>
         <button id="repair-btn" class="tool"><span>🔧</span> Reparar / restaurar</button>
