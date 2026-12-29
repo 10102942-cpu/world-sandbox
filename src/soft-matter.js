@@ -506,10 +506,12 @@
         const charWeakening = 1 - Math.max(a.char, b.char) * 0.76;
         const moistureWeakening = 1 - Math.min(a.moisture, b.moisture) * (body.material === "wood" ? 0.25 : 0.08);
         const weakening = temperatureWeakening * phaseWeakening * charWeakening * moistureWeakening;
-        const seismic = env.seismicAcceleration;
-        const seismicLoad = seismic
-          ? clamp(Math.hypot(seismic.x || 0, seismic.y || 0) / 22, 0, 2)
-          : 0;
+        const seismic = typeof env.seismicAccelerationAt === "function"
+          ? env.seismicAccelerationAt((a.x + b.x) * 0.5, (a.y + b.y) * 0.5)
+          : env.seismicAcceleration;
+        const seismicX = seismic ? (Number.isFinite(seismic.ax) ? seismic.ax : (seismic.x || 0)) : 0;
+        const seismicY = seismic ? (Number.isFinite(seismic.ay) ? seismic.ay : (seismic.y || 0)) : 0;
+        const seismicLoad = seismic ? clamp(Math.hypot(seismicX, seismicY) / 22, 0, 2) : 0;
         // Repeated cyclic deformation accumulates fatigue; it is not an instant collapse switch.
         if (seismicLoad > 0 && strain > 0.028) {
           const materialFactor = spring.reinforced ? 0.58 : 1;
