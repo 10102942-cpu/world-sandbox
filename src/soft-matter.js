@@ -503,9 +503,9 @@
           ? clamp(Math.hypot(seismic.x || 0, seismic.y || 0) / 22, 0, 2)
           : 0;
         // Repeated cyclic deformation accumulates fatigue; it is not an instant collapse switch.
-        if (seismicLoad > 0 && strain > 0.016) {
+        if (seismicLoad > 0 && strain > 0.028) {
           const materialFactor = spring.reinforced ? 0.58 : 1;
-          spring.seismicFatigue += dt * seismicLoad * (strain - 0.016) * 2.0 * materialFactor / Math.max(1, solverIterations);
+          spring.seismicFatigue += dt * seismicLoad * (strain - 0.028) * 1.0 * materialFactor / Math.max(1, solverIterations);
         } else {
           spring.seismicFatigue = Math.max(0, spring.seismicFatigue - dt * 0.035);
         }
@@ -513,12 +513,12 @@
         let compressionLimit = (spring.compressionStrength || spring.strength * 2.4) * weakening * 1.12;
         if (isBuilding) {
           // Dimensionless, game-calibrated member limits (not code-design material values).
-          tensileLimit = (spring.reinforced ? 0.19 : 0.105) * weakening;
-          compressionLimit = (spring.reinforced ? 0.20 : 0.13) * weakening;
-          const yieldLimit = spring.reinforced ? 0.045 : 0.025;
+          tensileLimit = (spring.reinforced ? 0.28 : 0.17) * weakening;
+          compressionLimit = (spring.reinforced ? 0.30 : 0.20) * weakening;
+          const yieldLimit = spring.reinforced ? 0.085 : 0.05;
           if (strain > yieldLimit) {
             const overYield = strain / yieldLimit - 1;
-            spring.damage = clamp((spring.damage || 0) + dt * overYield * 0.085 / Math.max(1, solverIterations), 0, 1);
+            spring.damage = clamp((spring.damage || 0) + dt * overYield * 0.035 / Math.max(1, solverIterations), 0, 1);
             const permanentSet = Math.min(0.002, (strain - yieldLimit) * 0.012) * dt / Math.max(1, solverIterations);
             spring.plasticOffset = clamp(
               (spring.plasticOffset || 0) + Math.sign(signedStrain) * permanentSet * targetLength,
@@ -527,7 +527,7 @@
             );
           }
         }
-        if (signedStrain > tensileLimit || signedStrain < -compressionLimit || spring.seismicFatigue >= 0.22 || (isBuilding && spring.damage >= 0.92)) {
+        if (signedStrain > tensileLimit || signedStrain < -compressionLimit || spring.seismicFatigue >= 0.48 || (isBuilding && spring.damage >= 0.92)) {
           spring.broken = true;
           a.debris = b.debris = true;
           continue;
@@ -539,7 +539,7 @@
         const thermalStiffness = averageTemp > 100 ? Math.max(0.08, 1 - (averageTemp - 100) / 1000 * 0.9) : 1;
         const structuralDamage = isBuilding ? (spring.damage || 0) : 0;
         const effectiveStiffness = spring.stiffness * (1 - structuralDamage * 0.82);
-        const correction = (distance - targetLength) / distance * effectiveStiffness * thermalStiffness * 0.28;
+        const correction = (distance - targetLength) / distance * effectiveStiffness * thermalStiffness * 0.42;
         const cx = dx * correction, cy = dy * correction;
         a.x += cx * wa / total;
         a.y += cy * wa / total;
