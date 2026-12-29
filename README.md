@@ -28,6 +28,12 @@ Technical notes: [mass-spring and multiphysics engine](docs/MASS_SPRING_ENGINE.m
 - Concrete facades have procedural window frames/reflections, floor bands, entrances, vertical facade piers, occasional balconies and roof parapets/fixtures.
 - A Chromebook-oriented budget of up to 700 free particles and 640 connected solid nodes.
 
+### Earthquake depth and ground motion
+- The earthquake control includes a focal-depth slider from 0 to 700 km, grouped as shallow (0–70 km), intermediate (70–300 km) and deep (300–700 km).
+- The epicenter is placed below the center of the current view; the cross-section marks the epicenter and hypocenter while the event runs.
+- Surface motion is attenuated by focal depth and horizontal distance in a game-calibrated model. A travel-delay term makes the shaking arrive later farther from the source.
+- Foundations follow the local ground motion at their horizontal position; flexible building nodes and loose particles receive local seismic acceleration. This is an educational/game approximation, not a site-specific hazard model.
+
 ### Maritime simulation
 - Adjustable procedural waves, wave speed and sea level.
 - Ship buoyancy, water drag, wind loading, wakes, foam, spray and bubbles.
