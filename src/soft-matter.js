@@ -171,7 +171,7 @@
         // Continuous footing: anchor the lowest embedded row to the moving ground.
         // The anchors inherit groundMotion in step(), so they move with the terrain
         // during earthquakes instead of acting as immovable world-space pins.
-        fixedNodeAt: (row, col) => row === 0,
+        fixedNodeAt: (row, col) => row < foundationRows,
         springMaterialAt: (a, b, kind) => {
           if (kind !== "structural") return null;
           const verticalColumn = a.col === b.col && frameCols.includes(a.col);
