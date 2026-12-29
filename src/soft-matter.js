@@ -173,6 +173,10 @@
         // during earthquakes instead of acting as immovable world-space pins.
         fixedNodeAt: (row, col) => row < foundationRows,
         springMaterialAt: (a, b, kind) => {
+          // Tall buildings need a continuous braced frame from the first frame,
+          // not just reinforced verticals and floor beams. Reinforce the diagonal
+          // shear links too, which prevents an initial sideways mechanism.
+          if (floors >= 15 && (kind === "structural" || kind === "shear")) return "steel";
           if (kind !== "structural") return null;
           const verticalColumn = a.col === b.col && frameCols.includes(a.col);
           const floorBeam = a.row === b.row && beamRows.has(a.row);
