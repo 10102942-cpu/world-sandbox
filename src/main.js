@@ -37,6 +37,8 @@ let selected = null;
 let entries = [];
 let buildingGroups = [];
 let pendingImpacts = [];
+let pendingPlaneCrashes = [];
+let planeCrashEffects = [];
 let toastTimer = 0;
 let view = { x: 0, y: 5.1, scale: 34 };
 let viewWidth = 0;
@@ -240,6 +242,8 @@ function clearWorld() {
   if (softMatter) softMatter.clear();
   buildingGroups = [];
   pendingImpacts = [];
+  pendingPlaneCrashes = [];
+  planeCrashEffects = [];
   selected = null;
   showSelection(null);
   updateCount();
@@ -266,6 +270,21 @@ function switchWorld(type) {
     if (b && a && b.kind === "crate" && (a.kind === "building" || a.kind === "ship")) {
       const manifold = contact.getWorldManifold ? contact.getWorldManifold() : null;
       pendingImpacts.push({ group: a.group || a, hit: a, impactor: b, point: manifold && manifold.points && manifold.points[0] });
+    }
+
+    // Aircraft crash effects are limited to terrain and ordinary sandbox props.
+    // Building contacts are deliberately excluded from aircraft-impact behavior.
+    const plane = a && a.kind === "plane" ? a : b && b.kind === "plane" ? b : null;
+    const other = plane === a ? b : a;
+    if (plane && (!other || other.kind === "crate" || other.kind === "ship")) {
+      const planeVelocity = plane.body.getLinearVelocity();
+      const otherVelocity = other && other.body ? other.body.getLinearVelocity() : V(0, 0);
+      const relativeSpeed = Math.hypot(planeVelocity.x - otherVelocity.x, planeVelocity.y - otherVelocity.y);
+      const angularSpeed = Math.abs(plane.body.getAngularVelocity());
+      if (relativeSpeed >= 4.2 || angularSpeed >= 2.1) {
+        const manifold = contact.getWorldManifold ? contact.getWorldManifold() : null;
+        pendingPlaneCrashes.push({ entry: plane, point: manifold && manifold.points && manifold.points[0] });
+      }
     }
   });
   if (ocean) {
@@ -326,6 +345,92 @@ function processImpacts() {
   for (const hit of pendingImpacts) unique.set(hit.group || hit.hit, hit);
   pendingImpacts = [];
   for (const hit of unique.values()) damageBuilding(hit.group, hit.hit, hit.impactor, hit.point);
+}
+
+function processPlaneCrashes() {
+  if (!pendingPlaneCrashes.length) return;
+  const unique = new Map();
+  for (const crash of pendingPlaneCrashes) {
+    if (crash.entry && !crash.entry.removed) unique.set(crash.entry, crash);
+  }
+  pendingPlaneCrashes = [];
+  for (const { entry, point } of unique.values()) {
+    if (!entry || entry.removed) continue;
+    const position = point && Number.isFinite(point.x) && Number.isFinite(point.y)
+      ? point
+      : entry.body.getPosition();
+    const velocity = entry.body.getLinearVelocity();
+    const angle = entry.body.getAngle();
+    const particles = [];
+    for (let i = 0; i < 30; i++) {
+      const direction = Math.random() * Math.PI * 2;
+      const speed = 1.1 + Math.random() * 5.2;
+      const smoke = i >= 15;
+      particles.push({
+        x: position.x, y: position.y,
+        vx: Math.cos(direction) * speed + velocity.x * 0.12,
+        vy: Math.sin(direction) * speed + velocity.y * 0.12,
+        age: 0, life: smoke ? 0.75 + Math.random() * 0.65 : 0.22 + Math.random() * 0.35,
+        radius: smoke ? 0.07 + Math.random() * 0.13 : 0.035 + Math.random() * 0.065,
+        smoke
+      });
+    }
+    planeCrashEffects.push({ x: position.x, y: position.y, age: 0, flash: 0.13, particles, angle });
+    entry.removed = true;
+    if (selected === entry) {
+      selected = null;
+      showSelection(null);
+    }
+    world.destroyBody(entry.body);
+    entries = entries.filter(item => item !== entry);
+    toast("Avión dañado por impacto · restos y humo");
+  }
+  updateCount();
+}
+
+function updatePlaneCrashEffects(dt) {
+  for (const effect of planeCrashEffects) {
+    effect.age += dt;
+    effect.flash = Math.max(0, effect.flash - dt);
+    for (const particle of effect.particles) {
+      particle.age += dt;
+      particle.x += particle.vx * dt;
+      particle.y += particle.vy * dt;
+      particle.vx *= Math.pow(particle.smoke ? 0.91 : 0.84, dt * 60);
+      particle.vy = particle.vy * Math.pow(particle.smoke ? 0.93 : 0.86, dt * 60) - (particle.smoke ? 0.18 : 1.8) * dt;
+      if (particle.smoke) particle.radius += dt * 0.055;
+    }
+  }
+  planeCrashEffects = planeCrashEffects.filter(effect =>
+    effect.particles.some(particle => particle.age < particle.life)
+  );
+}
+
+function drawPlaneCrashEffects() {
+  for (const effect of planeCrashEffects) {
+    if (effect.flash > 0) {
+      const p = worldToScreen(effect.x, effect.y);
+      ctx.save();
+      ctx.globalAlpha = effect.flash / 0.13;
+      ctx.fillStyle = "#ffe6a0";
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, (0.16 + (0.13 - effect.flash) * 1.5) * view.scale, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    for (const particle of effect.particles) {
+      const fade = Math.max(0, 1 - particle.age / particle.life);
+      if (fade <= 0) continue;
+      const p = worldToScreen(particle.x, particle.y);
+      ctx.save();
+      ctx.globalAlpha = fade * (particle.smoke ? 0.48 : 0.9);
+      ctx.fillStyle = particle.smoke ? "#62676b" : (particle.age < 0.12 ? "#ffd16b" : "#d97839");
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, Math.max(1, particle.radius * view.scale), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
 }
 
 function repairBuildings() {
@@ -755,6 +860,7 @@ function draw(time) {
   drawWater(time);
   if (atmosphere) atmosphere.draw(ctx, viewWidth, viewHeight, view, worldToScreen, view.scale);
   for (const entry of entries) drawEntry(entry);
+  drawPlaneCrashEffects();
   if (particleWorld) particleWorld.draw(ctx, worldToScreen, view.scale);
   if (softMatter) softMatter.draw(ctx, worldToScreen, view.scale, showStructureDebug);
   drawSoftStructureSelection();
@@ -900,6 +1006,8 @@ function frame(time) {
         time: ocean ? ocean.time : 0
       });
       processImpacts();
+      processPlaneCrashes();
+      updatePlaneCrashEffects(1 / 60);
       accumulator -= 1 / 60;
     }
   }
