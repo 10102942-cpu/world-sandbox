@@ -588,18 +588,23 @@
           if (node.removed) continue;
           const previousX = node.x;
           const previousY = node.y;
-          if (node.fixed && body.visual && body.visual.type === "building" && env.groundMotion) {
-            const motion = env.groundMotion;
-            node.x = node.restX + (motion.x || 0);
-            node.y = node.restY + (motion.y || 0);
-            node.vx = motion.vx || 0;
-            node.vy = motion.vy || 0;
+          if (node.fixed && body.visual && body.visual.type === "building" && (env.groundMotionAt || env.groundMotion)) {
+            const motion = typeof env.groundMotionAt === "function" ? env.groundMotionAt(node.restX) : env.groundMotion;
+            if (motion) {
+              node.x = node.restX + (motion.x || 0);
+              node.y = node.restY + (motion.y || 0);
+              node.vx = motion.vx || 0;
+              node.vy = motion.vy || 0;
+            }
           }
           node.oldX = previousX;
           node.oldY = previousY;
           const force = this._nodeForces(node, body, env, h);
           node.fx += force.fx; node.fy += force.fy;
-          if (env.seismicAcceleration && !node.fixed) {
+          const localSeismic = typeof env.seismicAccelerationAt === "function"
+            ? env.seismicAccelerationAt(node.x, node.y)
+            : env.seismicAcceleration;
+          if (localSeismic && !node.fixed) {
             const groundReference = Number.isFinite(env.groundY) ? env.groundY : 0;
             const heightRatio = body.visual && body.visual.type === "building"
               ? clamp((node.y - groundReference) / Math.max(1, body.rows * body.spacingY), 0, 1)
@@ -607,8 +612,8 @@
             const seismicAmplification = body.visual && body.visual.type === "building"
               ? 1 + heightRatio * 2.4
               : 1;
-            node.fx -= (env.seismicAcceleration.x || 0) * node.mass * 0.65 * seismicAmplification;
-            node.fy -= (env.seismicAcceleration.y || 0) * node.mass * 0.65 * seismicAmplification;
+            node.fx -= (localSeismic.ax || 0) * node.mass * 0.65 * seismicAmplification;
+            node.fy -= (localSeismic.ay || 0) * node.mass * 0.65 * seismicAmplification;
           }
           if (!node.fixed) {
             node.vx += node.fx / Math.max(0.02, node.mass) * h;
