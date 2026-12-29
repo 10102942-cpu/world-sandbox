@@ -329,8 +329,12 @@ function damageBuilding(group, hit, impactor, point) {
   const impactEnergy = 0.5 * mass * impactSpeed * impactSpeed;
   const severity = clamp(impactEnergy / 18, 0.65, 2.2);
   const radius = clamp(0.55 + severity * 0.28, 0.7, 1.2);
-  const broken = softMatter.damageBodyAt(structure, nearest.x, nearest.y, radius);
-  softMatter.applyRadialImpulse(nearest.x, nearest.y, radius * 1.25, clamp(impactSpeed * severity * 0.32, 2, 9), structure);
+  const isBuilding = structure.visual?.type === "building";
+  const broken = isBuilding
+    ? softMatter.impactBuildingAt(structure, nearest.x, nearest.y, radius, impactEnergy)
+    : softMatter.damageBodyAt(structure, nearest.x, nearest.y, radius);
+  softMatter.applyRadialImpulse(nearest.x, nearest.y, radius * 1.25,
+    isBuilding ? clamp(impactSpeed * severity * 0.10, 0.3, 3) : clamp(impactSpeed * severity * 0.32, 2, 9), structure);
   if (broken) toast((hit.kind === "ship" ? "Daño en el casco · " : "Daño estructural · ") + broken + " conexiones afectadas");
 }
 function processImpacts() {
